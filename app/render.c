@@ -8,81 +8,74 @@
 
 #define GL_FUNCTIONS(X)                                                                                \
     X(void, ActiveTexture, (GLenum))                                                                   \
-    X(void, BindTexture, (GLenum, GLuint)) X(void, GenTextures, (GLsizei, GLuint *)) X(                \
-        void, DeleteTextures, (GLsizei, const GLuint *)) X(void, TexParameteri,                        \
-                                                           (GLenum, GLenum, GLint))                    \
-        X(void, TexImage2D,                                                                            \
-          (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum,                              \
-           const void *)) X(void, TexSubImage2D,                                                       \
-                            (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum,            \
-                             const void *)) X(GLuint, CreateShader, (GLenum))                          \
-            X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *))             \
-                X(void, CompileShader, (GLuint)) X(void, GetShaderiv, (GLuint, GLenum, GLint *)) X(    \
+    X(void, BindTexture, (GLenum, GLuint))                                                             \
+    X(void, GenTextures, (GLsizei, GLuint *)) X(void, DeleteTextures, (GLsizei, const GLuint *)) X(    \
+        void, TexParameteri,                                                                           \
+        (GLenum, GLenum, GLint)) X(void, TexImage2D,                                                   \
+                                   (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum,     \
+                                    const void *)) X(void, TexSubImage2D,                              \
+                                                     (GLenum, GLint, GLint, GLint, GLsizei, GLsizei,   \
+                                                      GLenum, GLenum, const void *))                   \
+        X(GLuint, CreateShader,                                                                        \
+          (GLenum)) X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *))     \
+            X(void, CompileShader, (GLuint)) X(void, GetShaderiv, (GLuint, GLenum, GLint *)) X(        \
+                void,                                                                                  \
+                GetShaderInfoLog,                                                                      \
+                (GLuint, GLsizei, GLsizei *, GLchar *)) X(GLuint, CreateProgram, (void))               \
+                X(void, AttachShader, (GLuint, GLuint)) X(void, LinkProgram, (GLuint)) X(              \
                     void,                                                                              \
-                    GetShaderInfoLog,                                                                  \
-                    (GLuint, GLsizei, GLsizei *, GLchar *)) X(GLuint, CreateProgram, (void))           \
-                    X(void, AttachShader, (GLuint, GLuint)) X(void, LinkProgram, (GLuint)) X(          \
-                        void,                                                                          \
-                        GetProgramiv,                                                                  \
-                        (GLuint, GLenum, GLint *)) X(void, DeleteShader, (GLuint))                     \
-                        X(void, DeleteProgram, (GLuint)) X(void, UseProgram, (GLuint)) X(              \
-                            GLint, GetUniformLocation,                                                 \
-                            (GLuint,                                                                   \
-                             const GLchar *)) X(GLint, GetAttribLocation, (GLuint, const GLchar *))    \
-                            X(void, Uniform1i, (GLint, GLint)) X(void, Uniform1f, (GLint, GLfloat)) X( \
+                    GetProgramiv,                                                                      \
+                    (GLuint, GLenum, GLint *)) X(void, DeleteShader, (GLuint))                         \
+                    X(void, DeleteProgram, (GLuint)) X(void, UseProgram, (GLuint)) X(                  \
+                        GLint, GetUniformLocation,                                                     \
+                        (GLuint,                                                                       \
+                         const GLchar *)) X(GLint, GetAttribLocation, (GLuint, const GLchar *))        \
+                        X(void, Uniform1i, (GLint, GLint)) X(void, Uniform1f, (GLint, GLfloat)) X(     \
+                            void,                                                                      \
+                            Uniform2f, (GLint, GLfloat, GLfloat))                                      \
+                            X(void, Uniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) X(         \
                                 void,                                                                  \
-                                Uniform2f, (GLint, GLfloat, GLfloat))                                  \
-                                X(void, Uniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) X(     \
+                                GenBuffers,                                                            \
+                                (GLsizei, GLuint *)) X(void, BindBuffer, (GLenum, GLuint))             \
+                                X(void, BufferData, (GLenum, GLsizeiptr, const void *, GLenum)) X(     \
                                     void,                                                              \
-                                    GenBuffers,                                                        \
-                                    (GLsizei, GLuint *)) X(void, BindBuffer, (GLenum, GLuint))         \
-                                    X(void, BufferData, (GLenum, GLsizeiptr, const void *, GLenum)) X( \
-                                        void,                                                          \
-                                        DeleteBuffers, (GLsizei, const GLuint *))                      \
-                                        X(void, GenVertexArrays, (GLsizei, GLuint *)) X(               \
+                                    DeleteBuffers,                                                     \
+                                    (GLsizei,                                                          \
+                                     const GLuint *)) X(void, GenVertexArrays, (GLsizei, GLuint *))    \
+                                    X(void, BindVertexArray,                                           \
+                                      (GLuint)) X(void, DeleteVertexArrays, (GLsizei, const GLuint *)) \
+                                        X(void, EnableVertexAttribArray, (GLuint)) X(                  \
                                             void,                                                      \
-                                            BindVertexArray,                                           \
-                                            (                                                          \
-                                                GLuint)) X(void, DeleteVertexArrays,                   \
-                                                           (GLsizei, const GLuint *))                  \
-                                            X(void, EnableVertexAttribArray, (GLuint)) X(              \
+                                            VertexAttribPointer,                                       \
+                                            (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) \
+                                            X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) X(     \
                                                 void,                                                  \
-                                                VertexAttribPointer,                                   \
-                                                (GLuint, GLint, GLenum, GLboolean, GLsizei,            \
-                                                 const void *))                                        \
-                                                X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) X( \
-                                                    void,                                              \
-                                                    Scissor,                                           \
-                                                    (GLint, GLint, GLsizei,                            \
-                                                     GLsizei)) X(void, Enable,                         \
-                                                                 (GLenum)) X(void, Disable, (GLenum))  \
-                                                    X(void, BlendFuncSeparate,                         \
-                                                      (GLenum, GLenum, GLenum, GLenum))                \
-                                                        X(void, ClearColor,                            \
-                                                          (GLfloat, GLfloat, GLfloat,                  \
-                                                           GLfloat)) X(void, Clear, (GLbitfield))      \
-                                                            X(void, DrawElements,                      \
-                                                              (GLenum, GLsizei, GLenum, const void *)) \
-                                                                X(void, GenFramebuffers,               \
-                                                                  (                                    \
-                                                                      GLsizei,                         \
-                                                                      GLuint *)) X(void,               \
-                                                                                   BindFramebuffer,    \
-                                                                                   (GLenum, GLuint))   \
-                                                                    X(void, FramebufferTexture2D,      \
-                                                                      (GLenum, GLenum, GLenum, GLuint, \
-                                                                       GLint))                         \
-                                                                        X(GLenum,                      \
-                                                                          CheckFramebufferStatus,      \
-                                                                          (GLenum))                    \
-                                                                            X(void, ReadPixels,        \
-                                                                              (GLint, GLint, GLsizei,  \
-                                                                               GLsizei, GLenum,        \
-                                                                               GLenum, void *))        \
-                                                                                X(void,                \
-                                                                                  DeleteFramebuffers,  \
-                                                                                  (GLsizei,            \
-                                                                                   const GLuint *))
+                                                Scissor,                                               \
+                                                (GLint, GLint, GLsizei,                                \
+                                                 GLsizei)) X(void, Enable,                             \
+                                                             (GLenum)) X(void, Disable, (GLenum))      \
+                                                X(void, BlendFuncSeparate,                             \
+                                                  (GLenum, GLenum, GLenum, GLenum))                    \
+                                                    X(void, ClearColor,                                \
+                                                      (GLfloat, GLfloat, GLfloat,                      \
+                                                       GLfloat)) X(void, Clear, (GLbitfield))          \
+                                                        X(void, DrawElements,                          \
+                                                          (GLenum, GLsizei, GLenum, const void *))     \
+                                                            X(void, GenFramebuffers,                   \
+                                                              (GLsizei, GLuint *)) X(void,             \
+                                                                                     BindFramebuffer,  \
+                                                                                     (GLenum, GLuint)) \
+                                                                X(void, FramebufferTexture2D,          \
+                                                                  (GLenum, GLenum, GLenum, GLuint,     \
+                                                                   GLint)) X(GLenum,                   \
+                                                                             CheckFramebufferStatus,   \
+                                                                             (GLenum))                 \
+                                                                    X(void, ReadPixels,                \
+                                                                      (GLint, GLint, GLsizei,          \
+                                                                       GLsizei, GLenum, GLenum,        \
+                                                                       void *))                        \
+                                                                        X(void, DeleteFramebuffers,    \
+                                                                          (GLsizei, const GLuint *))
 #define GL_PTR(ret, n, args) static ret(APIENTRY *lcgl##n) args;
 GL_FUNCTIONS(GL_PTR)
 typedef struct {
@@ -368,7 +361,8 @@ void lc_render_frame(Studio *a) {
 bool lc_render_png(Studio *a, const char *path, bool scene) {
     LcRenderer *r = a->renderer;
     upload(a);
-    int w = a->output, h = (int)lrint((double)w * a->sheet.h / a->sheet.w);
+    double scale = (double)a->output / SDL_max(a->sheet.w, a->sheet.h);
+    int w = SDL_max(1, (int)lrint(a->sheet.w * scale)), h = SDL_max(1, (int)lrint(a->sheet.h * scale));
     GLuint fbo = 0, tex = texture(w, h, NULL, false);
     lcglGenFramebuffers(1, &fbo);
     lcglBindFramebuffer(GL_FRAMEBUFFER, fbo);

@@ -102,8 +102,10 @@ int main(int argc, char **argv) {
     row("life-medium-smudge-s", "fit", 11, dry(pack, 0, 1, 0));
     row("rhodia-fine-smudge-s", "holdout", 15, dry(pack, 1, 0, 0));
     row("life-fine-smudge-s", "holdout", 8, dry(pack, 1, 1, 0));
-    printf("carbon-smooth-smudge-s,studio-only,,%.3f,\n", dry(pack, 0, 0, 1));
-    printf("gold-laid-smudge-s,studio-only,,%.3f,\n", dry(pack, 0, 1, 2));
+    row("carbon-medium-smudge-s", "ink-series-fit", 32, dry(pack, 0, 0, 1));
+    row("carbon-fine-smudge-s", "ink-series-holdout", 26, dry(pack, 1, 0, 1));
+    row("amber-medium-smudge-s", "ink-series-fit", 16, dry(pack, 0, 0, 2));
+    row("amber-fine-smudge-s", "ink-series-holdout", 13, dry(pack, 1, 0, 2));
     lc_free_bytes(&script);
     lc_catalog_free(pack);
     return 0;

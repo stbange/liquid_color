@@ -42,6 +42,7 @@ Module['studioSync'] = function () {
 Module['studioReady'] = function () {
   document.getElementById('boot').hidden = true;
   Module['canvas'].focus();
+  if (Module['benchmark']) requestAnimationFrame(Module['studioBench']);
   if (Module['storageError']) Module['_lc_browser_sync'](0);
   window.addEventListener('resize', () => Module['_lc_browser_resize'](window.innerWidth, window.innerHeight));
   document.addEventListener('visibilitychange', () => Module['_lc_browser_visibility'](document.hidden ? 1 : 0));
@@ -85,4 +86,29 @@ Module['studioEdit'] = function (param, label, value) {
     else elem('entryError').textContent = 'Enter a value within the displayed range.';
   };
   dialog.showModal(); input.focus(); input.select();
+};
+
+Module['studioBench'] = function () {
+  const cases = [];
+  let scene = 0, frame = 0, previous = 0, firstTick = 0, intervals = [];
+  const step = (stamp) => {
+    if (frame === 5) firstTick = Module['_lc_browser_metric'](1);
+    if (frame > 5) intervals.push(stamp - previous);
+    previous = stamp;
+    Module['_lc_browser_benchmark'](scene, frame);
+    if (++frame <= 105) { requestAnimationFrame(step); return; }
+    intervals.sort((a,b) => a-b);
+    cases.push({ wet: scene ? 'whole sheet' : '10%', p50_ms: intervals[49], p95_ms: intervals[94],
+      p99_ms: intervals[98], simulation_ticks: Module['_lc_browser_metric'](1)-firstTick,
+      wasm_heap_bytes: Module['_lc_browser_metric'](18) });
+    if (++scene < 2) { frame=0; intervals=[]; requestAnimationFrame(step); return; }
+    Module['_lc_browser_benchmark'](-1,0);
+    const result = { browser: navigator.userAgent, output:Module['_lc_browser_metric'](17),
+      viewport:[window.innerWidth,window.innerHeight], cases };
+    const report = document.getElementById('benchReport');
+    report.textContent=JSON.stringify(result,null,2); report.hidden=false;
+    document.getElementById('progress').textContent='Frame-time benchmark complete';
+    document.getElementById('boot').hidden=false;
+  };
+  requestAnimationFrame(step);
 };

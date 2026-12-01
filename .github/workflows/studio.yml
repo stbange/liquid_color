@@ -54,12 +54,19 @@ jobs:
           export LC_TEST_STORAGE="$PWD/build/test-user/"
           if test "$RUNNER_OS" = Linux; then
             xvfb-run -a ctest --test-dir "build/$CONFIG" -R unit -V | tee test-results/native/unit.txt
-            gcovr --root . --filter '(.*/)?(engine|app)/' --html-details test-results/native/coverage.html --json-summary test-results/native/unit-coverage.json --print-summary --fail-under-line 95 "build/$CONFIG"
+            gcovr --root . --filter '(.*/)?(engine|app)/' --html-details test-results/native/coverage.html --lcov test-results/native/linux.info --json-summary test-results/native/unit-coverage.json --print-summary --fail-under-line 95 "build/$CONFIG"
             xvfb-run -a ctest --test-dir "build/$CONFIG" -R 'native-game|physical-reference' --output-on-failure
-            xvfb-run -a "build/$CONFIG/bundle/lc_app_test" --benchmark | tee test-results/native/frame-time.txt
           else
             ctest --test-dir "build/$CONFIG" -V | tee test-results/native/unit-and-game.txt
           fi
+      - name: Windows-specific C unit coverage
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          clang -std=c17 -O0 -g -fms-runtime-lib=dll -fprofile-instr-generate -fcoverage-mapping -Iengine -Ibuild/native/_deps/lua-src/src tests/unit.c engine/bench.c engine/sheet.c engine/catalog.c engine/document.c build/native/lc_lualib.lib -o build/units-instrumented.exe
+          LLVM_PROFILE_FILE=test-results/native/windows.profraw build/units-instrumented.exe build/native/bundle build/native
+          llvm-profdata merge -sparse test-results/native/windows.profraw -o test-results/native/windows.profdata
+          llvm-cov export -format=lcov -instr-profile=test-results/native/windows.profdata build/units-instrumented.exe > test-results/native/windows.info
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -72,10 +79,16 @@ jobs:
         shell: bash
         run: |
           if test "$RUNNER_OS" = Linux; then
-            cmake --preset native -DSDL_WAYLAND=OFF -DBUILD_TESTING=OFF
-            cmake --build build/native --target liquid_color --parallel 5
+            cmake --preset native -DSDL_WAYLAND=OFF
+            cmake --build build/native --target liquid_color lc_app_test --parallel 5
+            SDL_AUDIO_DRIVER=dummy LC_TEST_STORAGE="$PWD/build/test-user/" xvfb-run -a /usr/bin/time -v build/native/bundle/lc_app_test --benchmark > test-results/native/frame-time.txt 2>&1
           fi
           python cmake/package.py build/native/bundle "liquid-color-$RUNNER_OS.zip"
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-frame-times
+          path: test-results/native/frame-time.txt
       - uses: actions/upload-artifact@v4
         with:
           name: liquid-color-${{ matrix.os }}
@@ -93,23 +106,27 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install cmake==3.31.6 ninja==1.11.1.4 playwright==1.56.0
+          python -m pip install cmake==3.31.6 ninja==1.11.1.4 playwright==1.56.0 gcovr==8.3
           python -m playwright install --with-deps chromium
           npx --yes --package @fission-ai/openspec@2.2.0 openspec validate --all --strict
-          node --experimental-test-coverage --test-coverage-include='web/*.js' --test-coverage-lines=95 --test tests/bridge.test.cjs
+          mkdir -p test-results/browser
+          node --experimental-test-coverage --test-coverage-include='web/*.js' --test-coverage-lines=95 --test-reporter=lcov --test-reporter-destination=test-results/browser/adapter.info --test tests/bridge.test.cjs
         env:
           OPENSPEC_TELEMETRY: '0'
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: '4.0.15'
-      - run: cmake --preset web
-      - run: cmake --build --preset web --parallel 5
+      - run: cmake --preset web -DLC_WEB_UNITS=ON
+      - run: cmake --build --preset web --target liquid_color lc_web_unit --parallel 5
       - name: Browser writing, touch, file transfer and export
         run: |
           cc -std=c17 -O2 -Iengine tests/transfer.c engine/sheet.c engine/document.c -lm -o build/lc_transfer
           mkdir -p build/site
           ln -s "$PWD/build/web/bundle" build/site/liquid_color
           python -m http.server 8215 --bind 127.0.0.1 --directory build/site >build/http.log 2>&1 &
+          ln -s "$PWD/build/web/unit-bundle" build/site/unit
+          python tests/browser_unit.py http://127.0.0.1:8215/unit/ build/web
+          gcovr --root . --gcov-executable "$EMSDK/upstream/bin/llvm-cov gcov" --filter '(.*/)?app/' --lcov test-results/browser/wasm.info --print-summary build/web/CMakeFiles/lc_web_unit.dir
           python tests/browser_game.py http://127.0.0.1:8215/liquid_color/ --transfer build/lc_transfer
       - if: always()
         uses: actions/upload-artifact@v4
@@ -120,8 +137,32 @@ jobs:
         with:
           path: build/web/bundle
 
-  publish:
+  coverage:
+    name: Cross-platform C unit gate
     needs: [native, web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: reports
+          pattern: tests-*
+      - uses: actions/download-artifact@v4
+        with:
+          path: reports/browser
+          name: browser-session
+      - name: Merge physical source lines across platforms
+        shell: bash
+        run: |
+          shopt -s globstar
+          python tests/coverage_union.py . reports/**/linux.info reports/**/windows.info reports/**/wasm.info | tee unit-lines.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-platform-unit-coverage
+          path: unit-lines.json
+
+  publish:
+    needs: coverage
     runs-on: ubuntu-24.04
     permissions:
       pages: write

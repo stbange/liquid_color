@@ -234,8 +234,8 @@ bool lc_preset_read(const LcCatalog *p, LcSettings *dst, const void *data, size_
     }
     bool seen[LC_PARAMS] = {false};
     for (int i = 0; i < LC_PARAMS; i++) {
-        if (i == LC_DWELL && !*pos) {
-            for (int j = 0; j < LC_DWELL; j++)
+        if ((i == LC_DWELL || i == LC_ACTIVITY) && !*pos) {
+            for (int j = 0; j < i; j++)
                 if (!seen[j])
                     return false;
             break;

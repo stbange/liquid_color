@@ -37,6 +37,7 @@ typedef enum {
     LC_DWELL,
     LC_LINE_LOAD,
     LC_BRIDGE_SPEED,
+    LC_ACTIVITY,
     LC_PARAMS
 } LcParam;
 typedef struct {
@@ -55,10 +56,12 @@ typedef struct {
 } LcRect;
 typedef struct {
     float surface, pore, mobile[LC_COLORS], bound[LC_COLORS];
+    float fluidity, activity, binding[LC_COLORS];
     uint32_t order;
 } LcCell;
 typedef struct {
     float water, pore, color[LC_COLORS];
+    float fluidity, activity, binding[LC_COLORS];
 } LcFlux;
 typedef struct {
     double cartridge, feed, pen_concentration;
@@ -68,7 +71,7 @@ typedef struct {
 } LcLedger;
 typedef struct {
     int w, h;
-    double width_mm;
+    double width_mm, max_fluidity;
     uint32_t seed;
     uint64_t tick;
     LcSettings settings;
@@ -96,6 +99,8 @@ bool lc_valid_settings(const LcSettings *s);
 int lc_param(const char *key);
 bool lc_init(LcSheet *s, int w, int h, double width_mm);
 void lc_destroy(LcSheet *s);
+bool lc_bench_seed(LcSheet *sheet, int grid, bool full);
+void lc_bench_stroke(LcSheet *sheet, int frame);
 void lc_refill(LcSheet *s);
 void lc_restore_bounds(LcSheet *s);
 void lc_full_dirty(LcSheet *s);

@@ -1,4 +1,4 @@
-[Open Liquid Color on GitHub Pages](https://stbange.github.io/liquid_color/)
+[Open the live Liquid Color studio](https://stbange.github.io/liquid_color/)
 
 # Liquid Color
 
@@ -6,7 +6,7 @@ Write on a physical sheet with a fountain pen. Ink comes from a finite cartridge
 
 ## Write and save
 
-Draw directly on the sheet with a mouse, pen or finger. A tablet supplies pressure and tilt when available. Choose **Writing kit** on desktop or **Tools** on a phone to switch nib, ink or paper. Use two fingers to zoom and pan. The mouse wheel zooms around the pointer.
+Draw directly on the sheet with a mouse, pen or finger. A tablet supplies pressure and tilt when available. Pick a nib, ink or paper in **Writing kit** on desktop. On a phone, tap **Tools**. Use two fingers to zoom and pan. The mouse wheel zooms around the pointer.
 
 **Advanced settings** opens the nib, ink, paper and room controls. The arrows select the next quantity in a group. Each quantity has a slider, numeric entry, unit, range and source default. Compare strokes draws the source pen above the edited pen. Save a named copy to keep a personal preset. In **Room & light**, select **Move pen cap**, place it on the sheet, then select the control again to resume writing.
 
@@ -44,6 +44,6 @@ Edit `scripts/studio.lua` beside the executable or import a local API 1 Lua pack
 - [Physical reference bench and current limitations](docs/reference-bench.md)
 - [Scientific sources and calibration protocol](docs/calibration.md)
 - [Milestones 0–2 OpenSpec checklist](openspec/changes/build-fountain-pen-studio/tasks.md)
-- [Native, Lua, browser and painting-session tests](tests)
+- [Coverage gates, reports and painting-session tests](docs/verification.md)
 
 Original code, shaders and Lua scripts use the MIT License. Original artwork and sound use CC BY 4.0. Font, dependency and data credits retain their source terms. [Code license](LICENSE) · [Art license](assets/LICENSE-CC-BY-4.0.txt) · [Credits](assets/CREDITS.md)

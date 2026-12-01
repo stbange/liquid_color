@@ -15,6 +15,7 @@ def error(name):
 assert error("rice-blot-radius-mm") <= 15
 assert error("rice-line-half-width-mm") <= 15
 assert error("oxford-wet-stub-uL-per-m") <= 15
+assert error("carbon-fine-smudge-s") <= 20 and error("amber-fine-smudge-s") <= 20
 assert median([error("rhodia-fine-smudge-s"), error("life-fine-smudge-s")]) <= 20
 for coarse, refined in [("rice-blot-radius-mm","rice-blot-refined-mm"),
                         ("rice-line-half-width-mm","rice-line-refined-mm")]:

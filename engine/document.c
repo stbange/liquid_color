@@ -13,7 +13,7 @@
 #include <unistd.h>
 #endif
 
-/* LCW1 consists of little-endian IEEE fields and sorted nonempty cell records.
+/* LCW2 adds carrier activity, fluidity and color-specific binding to the little-endian LCW1 records.
    The final checksum covers everything preceding it, including format version. */
 typedef struct {
     unsigned char *p;
@@ -116,7 +116,7 @@ void lc_free_bytes(LcBytes *b) {
 }
 bool lc_encode(const LcSheet *s, LcBytes *out) {
     Writer w = {0};
-    put(&w, "LCW1", 4);
+    put(&w, "LCW2", 4);
     u32w(&w, (uint32_t)s->w);
     u32w(&w, (uint32_t)s->h);
     dw(&w, s->width_mm);
@@ -144,6 +144,7 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
         dw(&w, l->supplied[k]);
         dw(&w, l->discarded[k]);
     }
+    dw(&w, s->max_fluidity);
     for (int i = 0; i < s->w * s->h; i++) {
         const LcCell *c = &s->cells[i];
         if (!c->surface && !c->pore && !c->bound[0] && !c->bound[1] && !c->bound[2] && !c->mobile[0] &&
@@ -156,6 +157,10 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
             fw(&w, c->mobile[k]);
             fw(&w, c->bound[k]);
         }
+        fw(&w, c->fluidity);
+        fw(&w, c->activity);
+        for (int k = 0; k < LC_COLORS; k++)
+            fw(&w, c->binding[k]);
         u32w(&w, c->order);
     }
     u32w(&w, hash(w.p, w.len));
@@ -167,8 +172,10 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     return true;
 }
 bool lc_decode(LcSheet *target, const void *data, size_t size) {
-    if (!data || size < 32 || size > 192u * 1024 * 1024 || memcmp(data, "LCW1", 4))
+    if (!data || size < 32 || size > 256u * 1024 * 1024 ||
+        (memcmp(data, "LCW1", 4) && memcmp(data, "LCW2", 4)))
         return false;
+    bool version2 = !memcmp(data, "LCW2", 4);
     Reader tail = {(const unsigned char *)data + size - 4, 4, 0, false};
     if (u32r(&tail) != hash(data, size - 4))
         return false;
@@ -183,7 +190,7 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
     uint32_t paused = u32r(&r);
     s.paused = paused != 0;
     uint32_t count = u32r(&r);
-    if (paused > 1 || (count != LC_PARAMS && count != LC_DWELL)) {
+    if (paused > 1 || (count != LC_PARAMS && count != LC_DWELL && count != LC_ACTIVITY)) {
         lc_destroy(&s);
         return false;
     }
@@ -208,7 +215,10 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
         l->supplied[k] = amount(&r);
         l->discarded[k] = amount(&r);
     }
-    if (l->pen_ink >= LC_COLORS || !lc_valid_settings(p) || (r.len - r.pos) % 40)
+    s.max_fluidity = version2 ? dr(&r) : fmax(1., 3.8 / p->v[LC_VISCOSITY]);
+    if (!isfinite(s.max_fluidity) || s.max_fluidity < 1 || s.max_fluidity > 7.60001)
+        r.bad = true;
+    if (l->pen_ink >= LC_COLORS || !lc_valid_settings(p) || (r.len - r.pos) % (version2 ? 60 : 40))
         r.bad = true;
     uint32_t next = 0;
     while (!r.bad && r.pos < r.len) {
@@ -224,6 +234,22 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
         for (int k = 0; k < LC_COLORS; k++) {
             c->mobile[k] = fr(&r);
             c->bound[k] = fr(&r);
+        }
+        if (version2) {
+            c->fluidity = fr(&r);
+            c->activity = fr(&r);
+            for (int k = 0; k < LC_COLORS; k++) {
+                c->binding[k] = fr(&r);
+                if (c->binding[k] > 3)
+                    r.bad = true;
+            }
+            if (c->fluidity > 7.60001 || c->activity > 1)
+                r.bad = true;
+        } else {
+            c->fluidity = (float)(3.8 / p->v[LC_VISCOSITY]);
+            c->activity = 1;
+            for (int k = 0; k < LC_COLORS; k++)
+                c->binding[k] = (float)p->v[LC_STAIN];
         }
         c->order = u32r(&r);
         if (c->order > 63)

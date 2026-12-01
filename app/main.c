@@ -7,9 +7,18 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <emscripten/html5.h>
+#include <emscripten/heap.h>
+static bool measuring;
 #endif
 
 static Studio studio;
+#ifdef LC_WEB_UNIT
+static void frame(void *unused);
+int lc_web_components(Studio *app, void (*run_frame)(void *));
+EMSCRIPTEN_KEEPALIVE int lc_run_web_unit(void) {
+    return lc_web_components(&studio, frame);
+}
+#endif
 static Uint64 previous;
 static bool background;
 #ifdef LC_TEST_DRIVER
@@ -76,13 +85,33 @@ EMSCRIPTEN_KEEPALIVE int lc_browser_edit(int k, const char *value) {
     studio.number_for = -1;
     return ok;
 }
+EMSCRIPTEN_KEEPALIVE int lc_browser_benchmark(int scene, int frame_number) {
+    if (!measuring)
+        return 0;
+    if (scene < 0) {
+        background = true;
+        return 1;
+    }
+    if (frame_number == 0) {
+        if (!lc_bench_seed(&studio.sheet, studio.output == 2048 ? 768 : 512, scene != 0))
+            return 0;
+        studio.accum = 0;
+        lc_update_view(&studio);
+    }
+    lc_bench_stroke(&studio.sheet, frame_number);
+    return 1;
+}
 EMSCRIPTEN_KEEPALIVE int lc_browser_file(int type, const char *path) {
     return lc_file_load(&studio, (LcFile)type, path);
 }
 EMSCRIPTEN_KEEPALIVE void lc_browser_sync(int ok) {
-    if (!ok)
+    if (!ok) {
+        studio.modified = true;
         SDL_strlcpy(studio.status, "Local storage unavailable. Export your sheet from File.",
                     sizeof studio.status);
+    } else if (!strcmp(studio.status, "Saving wet sheet...")) {
+        SDL_strlcpy(studio.status, "Sheet saved in this studio", sizeof studio.status);
+    }
 }
 EMSCRIPTEN_KEEPALIVE void lc_browser_resize(int w, int h) {
     if (studio.window)
@@ -128,6 +157,8 @@ EMSCRIPTEN_KEEPALIVE double lc_browser_metric(int k) {
         return s->settings.ink;
     case 17:
         return a->output;
+    case 18:
+        return (double)emscripten_get_heap_size();
     default:
         return -1;
     }
@@ -207,7 +238,8 @@ int main(int argc, char **argv) {
         EM_ASM_INT({ return matchMedia('(pointer:coarse)').matches && navigator.maxTouchPoints > 0; });
     res = a->touch_mode || w < 740 ? 1024 : 2048;
     root = "/";
-    user = SDL_strdup("/user/");
+    measuring = EM_ASM_INT({ return !!Module['benchmark']; });
+    user = SDL_strdup(measuring ? "/tmp/" : "/user/");
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);

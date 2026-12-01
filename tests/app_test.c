@@ -118,6 +118,29 @@ static int game(Studio *a) {
     REQUIRE(ar > sr + 30);
     SDL_DestroySurface(art);
     SDL_DestroySurface(scene);
+    double stored = lc_smudge_mass(&a->sheet);
+    saved_tick = a->sheet.tick;
+    lc_edit(a, LC_LAMP, 90);
+    lc_edit(a, LC_ELEVATION, 45);
+    lc_edit(a, LC_CAP_HEIGHT, 7);
+    lc_edit(a, LC_CAP_X, 60);
+    lc_edit(a, LC_CAP_Y, 40);
+    a->output = 768;
+    REQUIRE(lc_file_save(a, LC_SCENE, path));
+    scene = SDL_LoadPNG(path);
+    REQUIRE(scene);
+    int sx = (int)((.05 + .9 * .60) * scene->w);
+    double height = a->sheet.width_mm * a->sheet.h / a->sheet.w;
+    int sy = (int)((.06 + .88 * (.40 - 7 / height)) * scene->h);
+    SDL_ReadSurfacePixel(scene, sx, sy, &sr, &sg, &sb, &sa);
+    SDL_DestroySurface(scene);
+    lc_edit(a, LC_LAMP, -90);
+    REQUIRE(lc_file_save(a, LC_SCENE, path));
+    scene = SDL_LoadPNG(path);
+    REQUIRE(scene);
+    SDL_ReadSurfacePixel(scene, sx, sy, &ar, &ag, &ab, &aa);
+    SDL_DestroySurface(scene);
+    REQUIRE(ar > sr + 30 && a->sheet.tick == saved_tick && lc_smudge_mass(&a->sheet) == stored);
     LcBytes before = {0}, after = {0};
     lc_encode(&a->sheet, &before);
     SDL_Event nav[] = {
@@ -206,6 +229,8 @@ static int components(Studio *a) {
     REQUIRE(lc_save_file(local, raw.data, raw.size));
     lc_free_bytes(&raw);
     REQUIRE(lc_file_load(a, LC_PACK, local));
+    REQUIRE(lc_action(a, "original") && a->pack == a->builtin);
+    REQUIRE(lc_action(a, "local") && a->pack == a->local_pack);
     REQUIRE(lc_file_load(a, LC_PROJECT, p));
     REQUIRE(!strcmp(a->pack->id, "studio"));
     Studio fresh = {0};
@@ -395,21 +420,12 @@ static int benchmark(Studio *a) {
         SDL_SyncWindow(a->window);
         lc_layout(a, width, height);
         for (int stress = 0; stress < 2; stress++) {
-            int sw = stress ? n : n / 3, sh = stress ? a->sheet.h : a->sheet.h * 3 / 10;
-            int x0 = (n - sw) / 2, y0 = (a->sheet.h - sh) / 2;
-            for (int y = y0; y < y0 + sh; y++)
-                for (int x = x0; x < x0 + sw; x++) {
-                    LcCell *c = &a->sheet.cells[y * n + x];
-                    c->surface = .001f;
-                    c->mobile[0] = .02f;
-                }
-            lc_restore_bounds(&a->sheet);
+            REQUIRE(lc_bench_seed(&a->sheet, n, stress != 0));
             double ms[100];
             uint64_t t0 = a->sheet.tick;
             for (int i = 0; i < 105; i++) {
                 Uint64 t = SDL_GetPerformanceCounter();
-                double x = 70 + i * .09;
-                lc_line(&a->sheet, x, 48, x + .09, 48, .5, 0, 1. / 60);
+                lc_bench_stroke(&a->sheet, i);
                 lc_advance(a, 1. / 60);
                 draw(a);
                 if (i >= 5)

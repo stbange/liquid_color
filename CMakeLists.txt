@@ -27,7 +27,7 @@ if(NOT WIN32)
 endif()
 add_library(lc_widgets STATIC vendor/nuklear_impl.c)
 target_include_directories(lc_widgets PUBLIC vendor "${nuklear_SOURCE_DIR}")
-add_library(liquid STATIC engine/sheet.c engine/document.c engine/catalog.c)
+add_library(liquid STATIC engine/bench.c engine/sheet.c engine/document.c engine/catalog.c)
 target_include_directories(liquid PUBLIC engine)
 target_link_libraries(liquid PUBLIC lc_lualib)
 set(APP_SOURCES app/main.c app/input.c app/render.c app/studio.c app/ui.c)
@@ -47,11 +47,25 @@ add_custom_target(content ALL COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_
   "${PROJECT_SOURCE_DIR}" "${BUNDLE}" "${SDL3_SOURCE_DIR}" "${lua_SOURCE_DIR}" "${nuklear_SOURCE_DIR}")
 add_dependencies(liquid_color content)
 if(EMSCRIPTEN)
-  target_link_options(liquid_color PRIVATE "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2" "-sALLOW_MEMORY_GROWTH=1"
+  set(WEB_OPTIONS "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2" "-sALLOW_MEMORY_GROWTH=1"
     "-sINITIAL_MEMORY=67108864" "-sFORCE_FILESYSTEM=1" "-lidbfs.js"
     "-sEXPORTED_RUNTIME_METHODS=['FS','ccall','UTF8ToString','callMain']"
-    "-sEXPORTED_FUNCTIONS=['_main','_lc_browser_file','_lc_browser_edit','_lc_browser_metric','_lc_browser_sync','_lc_browser_resize','_lc_browser_visibility','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_main','_lc_browser_file','_lc_browser_benchmark','_lc_browser_edit','_lc_browser_metric','_lc_browser_sync','_lc_browser_resize','_lc_browser_visibility','_malloc','_free']"
     "--pre-js" "${PROJECT_SOURCE_DIR}/web/bridge.js")
+  target_link_options(liquid_color PRIVATE ${WEB_OPTIONS})
+  option(LC_WEB_UNITS "Build a separate instrumented browser unit target" OFF)
+  if(LC_WEB_UNITS)
+    add_executable(lc_web_unit EXCLUDE_FROM_ALL ${APP_SOURCES} tests/web_unit.c tests/app_test.c)
+    target_compile_definitions(lc_web_unit PRIVATE LC_WEB_UNIT LC_TEST_DRIVER)
+    target_include_directories(lc_web_unit PRIVATE app)
+    target_link_libraries(lc_web_unit PRIVATE liquid lc_widgets SDL3::SDL3-static)
+    target_compile_options(lc_web_unit PRIVATE -O0 -g --coverage)
+    target_link_options(lc_web_unit PRIVATE ${WEB_OPTIONS} --coverage)
+    set_target_properties(lc_web_unit PROPERTIES OUTPUT_NAME liquid_color RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/unit-bundle")
+    set_property(TARGET lc_web_unit APPEND PROPERTY LINK_DEPENDS "${PROJECT_SOURCE_DIR}/web/bridge.js")
+    add_custom_command(TARGET lc_web_unit POST_BUILD COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/cmake/content.py"
+      "${PROJECT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/unit-bundle" "${SDL3_SOURCE_DIR}" "${lua_SOURCE_DIR}" "${nuklear_SOURCE_DIR}")
+  endif()
   set_property(TARGET liquid_color APPEND PROPERTY LINK_DEPENDS "${PROJECT_SOURCE_DIR}/web/bridge.js")
 elseif(BUILD_TESTING)
   add_executable(lc_app_test ${APP_SOURCES} tests/app_test.c)

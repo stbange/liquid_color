@@ -15,14 +15,14 @@ static double mm_y(const Studio *a, float y) {
     return (y - a->paper.y) * a->sheet.width_mm / a->paper.w;
 }
 static double pressure(Studio *a) {
-    double radians=.017453292519943295;
-    double polar=0;
-    if(a->pen_down||a->pen_near){
-        double tx=tan(SDL_clamp(a->tilt_x,-89.9,89.9)*radians);
-        double ty=tan(SDL_clamp(a->tilt_y,-89.9,89.9)*radians);
-        polar=atan(hypot(tx,ty))/radians;
+    double radians = .017453292519943295;
+    double polar = 0;
+    if (a->pen_down || a->pen_near) {
+        double tx = tan(SDL_clamp(a->tilt_x, -89.9, 89.9) * radians);
+        double ty = tan(SDL_clamp(a->tilt_y, -89.9, 89.9) * radians);
+        polar = atan(hypot(tx, ty)) / radians;
     }
-    return lc_response(a->pack,a->force>=0?a->force:a->sheet.settings.v[LC_FORCE],polar);
+    return lc_response(a->pack, a->force >= 0 ? a->force : a->sheet.settings.v[LC_FORCE], polar);
 }
 static void place(Studio *a, float x, float y) {
     a->sheet.settings.v[LC_CAP_X] = SDL_clamp((x - a->paper.x) * 100 / a->paper.w, -12.f, 112.f);

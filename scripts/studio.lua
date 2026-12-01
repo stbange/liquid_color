@@ -10,8 +10,8 @@ return {
   },
   inks = {
     { id="midnight", name="Midnight blue", color=0, values={viscosity=3.8, tension=63, concentration=40, stain=0.23} },
-    { id="carbon", name="Carbon black", color=1, values={viscosity=4.2, tension=57, concentration=56, stain=0.72} },
-    { id="amber", name="Antique gold", color=2, values={viscosity=3.4, tension=59, concentration=51, stain=0.29} }
+    { id="carbon", name="Carbon black", color=1, values={viscosity=4.2, tension=57, concentration=56, stain=0.08, activity=0.72} },
+    { id="amber", name="Antique gold", color=2, values={viscosity=3.4, tension=59, concentration=51, stain=0.44} }
   },
   papers = {
     { id="vellum", name="Smooth writing", values={uptake=0.027, wick=0.035, capacity=0.065, tooth=0.35} },

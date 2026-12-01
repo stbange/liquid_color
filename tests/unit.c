@@ -150,6 +150,69 @@ static void rehash(LcBytes b) {
     for (int k = 0; k < 4; k++)
         b.data[b.size - 4 + k] = (unsigned char)(h >> (8 * k));
 }
+/* V1 stored 27 parameters, followed by 40-byte material records. */
+static void read_legacy(LcBytes current, const LcSheet *source) {
+    const size_t common = 40, tail = 352;
+    size_t old_header = common + LC_DWELL * 8 + tail;
+    size_t header = common + LC_PARAMS * 8 + tail + 8;
+    size_t records = (current.size - 4 - header) / 60;
+    LcBytes legacy = {calloc(1, old_header + 40 * records + 4), old_header + 40 * records + 4};
+    CHECK(legacy.data);
+    memcpy(legacy.data, current.data, common + LC_DWELL * 8);
+    memcpy(legacy.data, "LCW1", 4);
+    legacy.data[36] = LC_DWELL;
+    memcpy(legacy.data + common + LC_DWELL * 8, current.data + common + LC_PARAMS * 8, tail);
+    for (size_t i = 0; i < records; i++) {
+        unsigned char *dst = legacy.data + old_header + 40 * i, *src = current.data + header + 60 * i;
+        memcpy(dst, src, 36);
+        memcpy(dst + 36, src + 56, 4);
+    }
+    rehash(legacy);
+    LcSheet restored = {0};
+    CHECK(lc_decode(&restored, legacy.data, legacy.size));
+    CHECK(restored.tick == source->tick &&
+          restored.settings.v[LC_DWELL] == lc_parameters[LC_DWELL].initial);
+    CHECK(close_to(lc_smudge_mass(&restored), lc_smudge_mass(source), 1e-8));
+    lc_destroy(&restored);
+    lc_free_bytes(&legacy);
+}
+static void ink_memory(void) {
+    LcSheet a = {0}, b = {0};
+    CHECK(lc_init(&a, 128, 64, 32));
+    lc_mark(&a, 12, 8, .7, 0, 1.2, 0);
+    LcBytes snapshot = {0};
+    CHECK(lc_encode(&a, &snapshot) && lc_decode(&b, snapshot.data, snapshot.size));
+    b.settings.ink = 1;
+    b.settings.v[LC_ACTIVITY] = .58;
+    b.settings.v[LC_VISCOSITY] = 12;
+    b.settings.v[LC_STAIN] = 2;
+    lc_refill(&b);
+    for (int i = 0; i < 100; i++) {
+        lc_step(&a);
+        lc_step(&b);
+    }
+    CHECK(!memcmp(a.cells, b.cells, (size_t)a.w * a.h * sizeof *a.cells));
+    CHECK(lc_mark(&b, 12, 8, .7, 0, 1.1, 0) > 0);
+    lc_step(&b);
+    const LcCell *mixture = &b.cells[32 * b.w + 48];
+    CHECK(mixture->activity < 1 && mixture->activity > .58);
+    CHECK(mixture->binding[1] > mixture->binding[0]);
+    lc_set(&b.settings, LC_HUMIDITY, 90);
+    CHECK(lc_evaporation(&b.settings) == 0);
+    LcCell *cell = &a.cells[0];
+    memset(cell, 0, sizeof *cell);
+    cell->bound[1] = .03f;
+    cell->bound[2] = .04f;
+    unsigned char carbon_on_top[4], glaze_on_top[4];
+    cell->order = 1 | (2 << 2);
+    lc_ink_pixel(&a, 0, 0, carbon_on_top);
+    cell->order = 2 | (1 << 2);
+    lc_ink_pixel(&a, 0, 0, glaze_on_top);
+    CHECK(glaze_on_top[2] < carbon_on_top[2]);
+    lc_free_bytes(&snapshot);
+    lc_destroy(&b);
+    lc_destroy(&a);
+}
 static void docs(const char *dir) {
     LcSheet s = {0}, t = {0};
     LcHistory h = {0};
@@ -166,6 +229,7 @@ static void docs(const char *dir) {
     CHECK(!lc_history_move(&h, &s, true));
     s.paused = true;
     CHECK(lc_encode(&s, &b));
+    read_legacy(b, &s);
     CHECK(lc_decode(&t, b.data, b.size));
     CHECK(lc_encode(&t, &c));
     CHECK(c.size == b.size && !memcmp(b.data, c.data, b.size));
@@ -305,6 +369,16 @@ static void catalogs(const char *root) {
 int main(int argc, char **argv) {
     CHECK(argc == 3);
     settings();
+    ink_memory();
+    LcSheet synthetic = {0};
+    CHECK(!lc_bench_seed(&synthetic, 3, false));
+    for (int i = 0; i < 2; i++) {
+        CHECK(lc_bench_seed(&synthetic, 90, i != 0));
+        lc_bench_stroke(&synthetic, 3);
+        lc_step(&synthetic);
+        CHECK(close_to(lc_balance(&synthetic).water, synthetic.ledger.introduced, 1e-5));
+    }
+    lc_destroy(&synthetic);
     geometry();
     transport();
     docs(argv[2]);

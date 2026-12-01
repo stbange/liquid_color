@@ -1,6 +1,6 @@
 # Editable studio content
 
-Start with a copy of `scripts/studio.lua`. Give the copy a unique top-level `id`, edit the definitions and open it with **File → Open Lua pack**. The first nib, ink and paper in each group become active. The native application stores the active local pack in its preference directory. The web application stores it in IndexedDB. To transfer a custom studio, take its Lua file and the wet project to the other device, import the pack, then open the project.
+Start with a copy of `scripts/studio.lua`. Give the copy a unique top-level `id`, edit the definitions and open it with **File → Open Lua pack**. The first nib, ink and paper in each group become active. Use **File → Use original kit** or **Use local kit** to switch on the same sheet. The native application stores the active local pack in its preference directory. The web application stores it in IndexedDB. To transfer a custom studio, take its Lua file and the wet project to the other device, import the pack, then open the project.
 
 ```lua
 return {
@@ -21,8 +21,8 @@ The pressure callback receives normalized force and tilt away from the surface n
 | Group | Quantities |
 | --- | --- |
 | Nib and feed | Tip width and flex in mm, aspect and virtual force as ratios, rotation in degrees, feed in µL/s, capacity in µL, stationary flow in µL/s, moving film load in µL/mm, bridge speed in mm/s |
-| Ink | Viscosity in mPa·s, surface tension in mN/m, colorant concentration in g/L, binding rate per second |
+| Ink | Viscosity in mPa·s, surface tension in mN/m, colorant concentration in g/L, binding rate per second, water activity as a ratio |
 | Paper and support | Uptake and backing drainage per second, wicking in mm²/s, fibre anisotropy and tooth as ratios, pore capacity in µL/mm² |
 | Room and light | Temperature in °C, RH in percent, absolute pressure in kPa, support slope and lamp angles in degrees, lamp intensity as a ratio, cap position in percent of sheet and height in mm |
 
-To share the current settings independently of a page, name a copy in Advanced and choose **File → Export preset**. The text format records schema, source pack, source tools, physical units and resolved values. An imported preset needs the matching pack. A wet project additionally stores the physical clock, seed, ordered cell contents, tool reservoirs and their ledger in a little-endian checksummed file. Project readers validate a candidate before replacing the sheet.
+To share the current settings independently of a page, name a copy in Advanced and choose **File → Export preset**. The text format records schema, source pack, source tools, physical units and resolved values. An imported preset needs the matching pack. A wet project additionally stores the physical clock, seed, ordered cell contents, tool reservoirs and their ledger in a little-endian checksummed file. LCW2 records the local ink formulation and reads earlier LCW1 sheets using their saved ink settings. Project readers validate a candidate before replacing the sheet.

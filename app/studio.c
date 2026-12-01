@@ -133,7 +133,7 @@ bool lc_edit(Studio *a, int k, double value) {
 }
 bool lc_file_load(Studio *a, LcFile type, const char *path) {
     LcBytes b = {0};
-    size_t limit = type == LC_PROJECT ? 192u * 1024 * 1024 : type == LC_PACK ? 256u * 1024 : 6000;
+    size_t limit = type == LC_PROJECT ? 256u * 1024 * 1024 : type == LC_PACK ? 256u * 1024 : 6000;
     if (!lc_read_file(path, limit, &b)) {
         message(a, "Could not read the file.");
         return false;
@@ -250,7 +250,11 @@ bool lc_action(Studio *a, const char *action) {
         local_path(a, "current.lcw", p);
         if (!lc_file_save(a, LC_PROJECT, p))
             return false;
+#ifdef __EMSCRIPTEN__
+        message(a, "Saving wet sheet...");
+#else
         message(a, "Sheet saved in this studio");
+#endif
         lc_sync_user(a);
     } else if (!strcmp(action, "reopen")) {
         local_path(a, "current.lcw", p);
@@ -269,6 +273,17 @@ bool lc_action(Studio *a, const char *action) {
     } else if (!strcmp(action, "personal")) {
         local_path(a, "personal.lcpreset", p);
         return lc_file_load(a, LC_PRESET, p);
+    } else if (!strcmp(action, "original") || !strcmp(action, "local")) {
+        LcCatalog *pack = !strcmp(action, "original") ? a->builtin : a->local_pack;
+        if (!pack)
+            return false;
+        a->pack = pack;
+        a->pack_revision++;
+        defaults_from_pack(a);
+        a->number_for = -1;
+        a->modified = true;
+        lc_history_clear(&a->history);
+        message(a, pack == a->builtin ? "Original writing kit loaded" : "Local writing kit loaded");
     } else if (!strcmp(action, "reset")) {
         if (a->group < 3)
             lc_select(a, a->group, lc_find_preset(a->pack, a->group, v->ids[a->group]));

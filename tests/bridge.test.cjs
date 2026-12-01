@@ -6,13 +6,15 @@ const path = require('node:path');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function load(fail = '') {
+  const animation=[];
   const events = {}, files = new Map(), calls = [], barriers = [];
   const input = { files: [], click() { calls.push('picker'); } };
   const page = { import: input, progress: {}, boot: {}, canvas: { focus() { calls.push('focus'); } } };
   Object.assign(page, {entry:{showModal(){calls.push('editor');},close(){calls.push('closed');}},
-    entryValue:{focus(){},select(){}},entryLabel:{},entryError:{},entryCancel:{},entryForm:{}});
+    benchReport:{},entryValue:{focus(){},select(){}},entryLabel:{},entryError:{},entryCancel:{},entryForm:{}});
   const shared = {
-    console, Blob, Uint8Array, Promise, setTimeout(fn) { fn(); },
+    console, Blob, Uint8Array, Promise,URLSearchParams,location:{search:''},navigator:{userAgent:'test browser'},
+    requestAnimationFrame(fn){animation.push(fn);}, setTimeout(fn) { fn(); },
     document: {
       hidden: false, getElementById(key) { return page[key]; },
       createElement() { return { click() { calls.push(this.download); } }; },
@@ -38,7 +40,7 @@ function load(fail = '') {
   }
   const m = box.Module;
   for (const key of ['_lc_browser_resize','_lc_browser_visibility','_lc_browser_sync','ccall']) m[key] = (...args) => calls.push([key,...args]);
-  return { m, events, files, calls, barriers, page, input, shared };
+  return { m, events, files, calls, barriers, page, input, shared, animation };
 }
 test('loose files and persistence run before main; lifecycle and file transfers',async () => {
   const {m, events, files, calls, barriers, page, input, shared} = load();
@@ -61,4 +63,16 @@ test('failed storage preserves the working session; content errors are visible',
     if(reason==='network'||reason==='api')assert.match(page.progress.textContent,/could not open/);
     else {m.studioReady();assert.ok(calls.some(c=>Array.isArray(c)&&c[0]==='_lc_browser_sync'&&c[1]===0));}
   }
+});
+
+test('the isolated hardware benchmark reports both wet areas', () => {
+  const {m,page,animation}=load();
+  m.benchmark=true; m._lc_browser_benchmark=()=>1;
+  let clock=0; m._lc_browser_metric=(index)=>index===1?clock:1024;
+  m.studioReady();
+  while(animation.length){clock+=16;animation.shift()(clock);}
+  const result=JSON.parse(page.benchReport.textContent);
+  assert.equal(result.cases.length,2);
+  assert.equal(result.cases[0].p95_ms,16);
+  assert.equal(result.cases[1].wet,'whole sheet');
 });

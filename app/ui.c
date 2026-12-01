@@ -163,6 +163,17 @@ static void choices(Studio *a, int g, const char *title) {
     }
 }
 static const char *group_names[] = {"Nib & feed", "Ink", "Paper & support", "Room & light"};
+static const char *source_note(Studio *a, int k) {
+    const LcSettings *s = &a->sheet.settings;
+    if (strcmp(a->pack->id, "studio"))
+        return "Defined by local pack";
+    if (k == LC_TIP)
+        return !strcmp(s->ids[0], "stub") ? "Nominal 1.1 mm manufacturer size"
+                                          : "Estimated nib geometry";
+    if (k == LC_TENSION || k == LC_VISCOSITY)
+        return s->ink == 0 ? "Rice-ink proxy, error unreported" : "Estimated for this ink";
+    return lc_parameters[k].source;
+}
 static void inspector(Studio *a) {
     struct nk_context *n = &a->nk;
     section(a, "PHYSICAL SETTINGS");
@@ -241,7 +252,8 @@ static void inspector(Studio *a) {
     font(a, a->small);
     nk_layout_row_dynamic(n, 19, 1);
     nk_label_colored(n, range, NK_TEXT_LEFT, quiet());
-    nk_label_colored(n, value != reference.v[k] ? "Artist edit of the selected preset" : p->source,
+    nk_label_colored(n,
+                     value != reference.v[k] ? "Artist edit of the selected preset" : source_note(a, k),
                      NK_TEXT_LEFT, quiet());
     font(a, a->body);
     nk_layout_row_dynamic(n, 31, 2);
@@ -356,6 +368,11 @@ static void files(Studio *a) {
     if (button(a, "Open Lua pack", false, false)) {
         a->menu = 0;
         lc_dialog(a, LC_PACK, false);
+    }
+    if (a->local_pack &&
+        button(a, a->pack == a->builtin ? "Use local kit" : "Use original kit", false, false)) {
+        lc_action(a, a->pack == a->builtin ? "local" : "original");
+        a->menu = 0;
     }
     nk_end(n);
     n->style.window.padding = nk_vec2(0, 0);

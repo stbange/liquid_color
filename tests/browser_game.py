@@ -1,5 +1,6 @@
 """Exercise the shipped canvas, native transfer format, file chooser, and durable browser storage."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -121,7 +122,16 @@ def desktop(browser):
         assert raw[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(raw[16:20],'big')==2048
     assert (args.output/"clean.png").read_bytes()!=(args.output/"lit.png").read_bytes()
     assert not errors, errors
+    benchmark(page,"desktop")
     context.close()
+
+def benchmark(page, name):
+    page.goto(args.url+"?benchmark",wait_until="domcontentloaded")
+    report=page.locator("#benchReport")
+    report.wait_for(state="visible",timeout=120000)
+    data=json.loads(report.inner_text())
+    assert len(data["cases"])==2 and all(r["p95_ms"]>0 and r["simulation_ticks"]>0 and r["wasm_heap_bytes"]>0 for r in data["cases"])
+    (args.output/(name+"-frame-times.json")).write_text(json.dumps(data,indent=2))
 
 def touchscreen(browser):
     context=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,device_scale_factor=2)
@@ -144,6 +154,7 @@ def touchscreen(browser):
     touch("touchStart",[(3,350,28)]);touch("touchEnd",[])
     wait_metric(page,13,"==",1)
     page.screenshot(path=args.output/"touch.png")
+    if not args.public: benchmark(page,"touch")
     context.close()
 
 with sync_playwright() as pw:
@@ -152,6 +163,14 @@ with sync_playwright() as pw:
     try:
         desktop(browser)
         touchscreen(browser)
+    except Exception:
+        for index, context in enumerate(browser.contexts):
+            for number, page in enumerate(context.pages):
+                prefix=args.output/f"failure-{index}-{number}"
+                page.screenshot(path=prefix.with_suffix(".png"),timeout=5000)
+                state=page.evaluate("() => window.Module && typeof Module._lc_browser_metric === 'function' ? Array.from({length:19},(_,i)=>Module._lc_browser_metric(i)) : []")
+                prefix.with_suffix(".json").write_text(json.dumps({"url":page.url,"metrics":state}))
+        raise
     finally:
         browser.close()
 print("Desktop writing and touch session passed at "+args.url)
