@@ -50,7 +50,7 @@ if(EMSCRIPTEN)
   target_link_options(liquid_color PRIVATE "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2" "-sALLOW_MEMORY_GROWTH=1"
     "-sINITIAL_MEMORY=67108864" "-sFORCE_FILESYSTEM=1" "-lidbfs.js"
     "-sEXPORTED_RUNTIME_METHODS=['FS','ccall','UTF8ToString','callMain']"
-    "-sEXPORTED_FUNCTIONS=['_main','_lc_browser_file','_lc_browser_metric','_lc_browser_sync','_lc_browser_resize','_lc_browser_visibility','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_main','_lc_browser_file','_lc_browser_edit','_lc_browser_metric','_lc_browser_sync','_lc_browser_resize','_lc_browser_visibility','_malloc','_free']"
     "--pre-js" "${PROJECT_SOURCE_DIR}/web/bridge.js")
   set_property(TARGET liquid_color APPEND PROPERTY LINK_DEPENDS "${PROJECT_SOURCE_DIR}/web/bridge.js")
 elseif(BUILD_TESTING)
@@ -64,6 +64,8 @@ elseif(BUILD_TESTING)
     target_compile_options(lc_app_test PRIVATE -O0 -g --coverage)
     target_link_options(lc_app_test PRIVATE --coverage)
   endif()
+  add_executable(lc_calibrate tests/calibrate.c)
+  target_link_libraries(lc_calibrate PRIVATE liquid)
   add_executable(lc_transfer tests/transfer.c)
   target_link_libraries(lc_transfer PRIVATE liquid)
   add_executable(lc_unit tests/unit.c)
@@ -73,5 +75,7 @@ elseif(BUILD_TESTING)
   add_test(NAME engine-unit COMMAND lc_unit "${BUNDLE}" "${CMAKE_BINARY_DIR}")
   add_test(NAME lua-unit COMMAND lc_lua "${PROJECT_SOURCE_DIR}/tests/lua_unit.lua" "${BUNDLE}/scripts/studio.lua")
   add_test(NAME application-unit COMMAND lc_app_test --unit)
+  add_test(NAME physical-reference COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/check_calibration.py" $<TARGET_FILE:lc_calibrate> "${BUNDLE}/scripts/studio.lua" "${CMAKE_BINARY_DIR}/reference-results.csv")
+  add_test(NAME startup-unit COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/startup.py" $<TARGET_FILE:liquid_color> "${CMAKE_BINARY_DIR}")
   add_test(NAME native-game COMMAND lc_app_test --replay)
 endif()

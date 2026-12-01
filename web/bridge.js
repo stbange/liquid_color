@@ -70,3 +70,19 @@ Module['studioDownload'] = function (kind) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   FS.unlink('/tmp/export');
 };
+
+Module['studioEdit'] = function (param, label, value) {
+  const elem = (id) => document.getElementById(id);
+  const dialog = elem('entry'), input = elem('entryValue');
+  elem('entryLabel').textContent = label;
+  elem('entryError').textContent = '';
+  input.inputMode = param < 0 ? 'text' : 'decimal';
+  input.value = value;
+  elem('entryCancel').onclick = () => dialog.close();
+  elem('entryForm').onsubmit = (event) => {
+    event.preventDefault();
+    if (Module['ccall']('lc_browser_edit','number',['number','string'],[param,input.value])) dialog.close();
+    else elem('entryError').textContent = 'Enter a value within the displayed range.';
+  };
+  dialog.showModal(); input.focus(); input.select();
+};

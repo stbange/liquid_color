@@ -3,245 +3,380 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FIT "Fitted effective parameter"
-#define EST "Estimated for this studio"
-#define MEAS "Published geometry or liquid measurement"
+#define FIT "Fitted to studio reference cases"
+#define EST "Estimate; uncertainty unmeasured"
+#define MEAS "Literature proxy; see calibration"
 const LcParameter lc_parameters[LC_PARAMS] = {
-    {"tip","Tip width","mm",MEAS,LC_NIB,.08,3,.48},
-    {"aspect","Tip aspect","ratio",EST,LC_NIB,.10,1,1},
-    {"flex","Tine spread","mm",EST,LC_NIB,0,2,0},
-    {"angle","Nib rotation","deg",EST,LC_NIB,-180,180,30},
-    {"force","Virtual pressure","ratio",EST,LC_NIB,.02,1,.5},
-    {"feed","Feed conductance","uL/s",FIT,LC_NIB,.005,3,.55},
-    {"cartridge","Cartridge volume","uL",EST,LC_NIB,1,1500,300},
-    {"viscosity","Viscosity","mPa.s",MEAS,LC_INK,.5,20,3.8},
-    {"tension","Surface tension","mN/m",MEAS,LC_INK,20,80,63},
-    {"concentration","Colorant load","g/L",EST,LC_INK,1,160,40},
-    {"stain","Binding rate","1/s",FIT,LC_INK,.02,3,.35},
-    {"uptake","Paper uptake","1/s",FIT,LC_PAPER,.005,.6,.046},
-    {"wick","Wicking","mm2/s",FIT,LC_PAPER,.002,.25,.043},
-    {"fibre","Fibre anisotropy","ratio",EST,LC_PAPER,.3,2,1.15},
-    {"capacity","Pore capacity","uL/mm2",EST,LC_PAPER,.005,.25,.065},
-    {"tooth","Paper tooth","ratio",EST,LC_PAPER,0,1,.42},
-    {"backing","Backing uptake","1/s",EST,LC_PAPER,0,1,0},
-    {"temperature","Air temperature","C",EST,LC_ROOM,5,40,20},
-    {"humidity","Relative humidity","%",EST,LC_ROOM,10,95,50},
-    {"pressure","Air pressure","kPa",EST,LC_ROOM,70,110,101.325},
-    {"slope","Board tilt","deg",EST,LC_ROOM,-35,35,0},
-    {"lamp","Lamp azimuth","deg",EST,LC_ROOM,-180,180,-48},
-    {"elevation","Lamp elevation","deg",EST,LC_ROOM,12,86,48},
-    {"intensity","Lamp intensity","ratio",EST,LC_ROOM,.2,1.5,1},
-    {"capX","Object position X","% sheet",EST,LC_ROOM,-12,112,96},
-    {"capY","Object position Y","% sheet",EST,LC_ROOM,-12,112,8},
-    {"capHeight","Object height","mm",EST,LC_ROOM,0,24,7}
-};
+    {"tip", "Tip width", "mm", MEAS, LC_NIB, .08, 3, .48},
+    {"aspect", "Tip aspect", "ratio", EST, LC_NIB, .10, 1, 1},
+    {"flex", "Tine spread", "mm", EST, LC_NIB, 0, 2, 0},
+    {"angle", "Nib rotation", "deg", EST, LC_NIB, -180, 180, 30},
+    {"force", "Virtual pressure", "ratio", EST, LC_NIB, .02, 1, .5},
+    {"feed", "Feed conductance", "uL/s", FIT, LC_NIB, .005, 3, .55},
+    {"cartridge", "Cartridge volume", "uL", EST, LC_NIB, 1, 1500, 300},
+    {"viscosity", "Viscosity", "mPa.s", MEAS, LC_INK, .5, 20, 3.8},
+    {"tension", "Surface tension", "mN/m", MEAS, LC_INK, 20, 80, 63},
+    {"concentration", "Colorant load", "g/L", EST, LC_INK, 1, 160, 40},
+    {"stain", "Binding rate", "1/s", FIT, LC_INK, .02, 3, .23},
+    {"uptake", "Paper uptake", "1/s", FIT, LC_PAPER, .005, .6, .027},
+    {"wick", "Wicking", "mm2/s", FIT, LC_PAPER, .002, .25, .035},
+    {"fibre", "Fibre anisotropy", "ratio", EST, LC_PAPER, .3, 2, 1.15},
+    {"capacity", "Pore capacity", "uL/mm2", EST, LC_PAPER, .005, .25, .065},
+    {"tooth", "Paper tooth", "ratio", EST, LC_PAPER, 0, 1, .35},
+    {"backing", "Backing uptake", "1/s", EST, LC_PAPER, 0, 1, 0},
+    {"temperature", "Air temperature", "C", EST, LC_ROOM, 5, 40, 20},
+    {"humidity", "Relative humidity", "%", EST, LC_ROOM, 10, 95, 50},
+    {"pressure", "Air pressure", "kPa", EST, LC_ROOM, 70, 110, 101.325},
+    {"slope", "Board tilt", "deg", EST, LC_ROOM, -35, 35, 0},
+    {"lamp", "Lamp azimuth", "deg", EST, LC_ROOM, -180, 180, -48},
+    {"elevation", "Lamp elevation", "deg", EST, LC_ROOM, 12, 86, 48},
+    {"intensity", "Lamp intensity", "ratio", EST, LC_ROOM, .2, 1.5, 1},
+    {"capX", "Object position X", "% sheet", EST, LC_ROOM, -12, 112, 96},
+    {"capY", "Object position Y", "% sheet", EST, LC_ROOM, -12, 112, 8},
+    {"capHeight", "Object height", "mm", EST, LC_ROOM, 0, 24, 7},
+    {"dwell", "Stationary flow", "uL/s", FIT, LC_NIB, .005, .5, .060},
+    {"lineLoad", "Moving film load", "uL/mm", FIT, LC_NIB, .001, .1, .0117},
+    {"bridgeSpeed", "Bridge speed scale", "mm/s", EST, LC_NIB, .1, 15, .8}};
 static const double pi = 3.14159265358979323846;
-static double clamp(double x,double lo,double hi) { return fmax(lo,fmin(hi,x)); }
-static LcRect empty_rect(void) { return (LcRect){LC_MAX_DIM,LC_MAX_DIM,0,0}; }
-bool lc_rect_empty(LcRect r) { return r.x1<=r.x0 || r.y1<=r.y0; }
-static void include(LcRect *r,int x,int y) {
-    if (x<r->x0) r->x0=x;
-    if (x>=r->x1) r->x1=x+1;
-    if (y<r->y0) r->y0=y;
-    if (y>=r->y1) r->y1=y+1;
+static double clamp(double x, double lo, double hi) {
+    return fmax(lo, fmin(hi, x));
 }
-void lc_full_dirty(LcSheet *s) { s->dirty=(LcRect){0,0,s->w,s->h}; }
+static LcRect empty_rect(void) {
+    return (LcRect){LC_MAX_DIM, LC_MAX_DIM, 0, 0};
+}
+bool lc_rect_empty(LcRect r) {
+    return r.x1 <= r.x0 || r.y1 <= r.y0;
+}
+static void include(LcRect *r, int x, int y) {
+    if (x < r->x0)
+        r->x0 = x;
+    if (x >= r->x1)
+        r->x1 = x + 1;
+    if (y < r->y0)
+        r->y0 = y;
+    if (y >= r->y1)
+        r->y1 = y + 1;
+}
+void lc_full_dirty(LcSheet *s) {
+    s->dirty = (LcRect){0, 0, s->w, s->h};
+}
 void lc_defaults(LcSettings *s) {
-    memset(s,0,sizeof *s);
-    for (int i=0;i<LC_PARAMS;i++) s->v[i]=lc_parameters[i].initial;
-    strcpy(s->ids[0],"medium"); strcpy(s->ids[1],"midnight"); strcpy(s->ids[2],"vellum");
-    strcpy(s->pack,"studio"); strcpy(s->name,"My pen");
+    memset(s, 0, sizeof *s);
+    for (int i = 0; i < LC_PARAMS; i++)
+        s->v[i] = lc_parameters[i].initial;
+    strcpy(s->ids[0], "medium");
+    strcpy(s->ids[1], "midnight");
+    strcpy(s->ids[2], "vellum");
+    strcpy(s->pack, "studio");
+    strcpy(s->name, "My pen");
 }
 int lc_param(const char *key) {
-    for (int i=0;i<LC_PARAMS;i++) if (!strcmp(key,lc_parameters[i].key)) return i;
+    for (int i = 0; i < LC_PARAMS; i++)
+        if (!strcmp(key, lc_parameters[i].key))
+            return i;
     return -1;
 }
-bool lc_set(LcSettings *s,int i,double value) {
-    if (i<0 || i>=LC_PARAMS || !isfinite(value) ||
-        value<lc_parameters[i].low || value>lc_parameters[i].high) return false;
-    s->v[i]=value;
+bool lc_set(LcSettings *s, int i, double value) {
+    if (i < 0 || i >= LC_PARAMS || !isfinite(value) || value < lc_parameters[i].low ||
+        value > lc_parameters[i].high)
+        return false;
+    s->v[i] = value;
     return true;
 }
 bool lc_valid_settings(const LcSettings *s) {
-    LcSettings copy=*s;
-    for (int i=0;i<LC_PARAMS;i++) if (!lc_set(&copy,i,s->v[i])) return false;
-    return s->ink<LC_COLORS;
+    LcSettings copy = *s;
+    for (int i = 0; i < LC_PARAMS; i++)
+        if (!lc_set(&copy, i, s->v[i]))
+            return false;
+    return s->ink < LC_COLORS;
 }
-bool lc_init(LcSheet *s,int w,int h,double width_mm) {
-    if (w<4 || h<4 || w>LC_MAX_DIM || h>LC_MAX_DIM ||
-        !isfinite(width_mm) || width_mm<10 || width_mm>1000) return false;
-    *s=(LcSheet){0};
-    s->w=w; s->h=h; s->width_mm=width_mm; s->seed=731;
-    s->cells=calloc((size_t)w*h,sizeof *s->cells);
-    s->flux=calloc((size_t)w*h,sizeof *s->flux);
-    if (!s->cells || !s->flux) { lc_destroy(s); return false; }
-    lc_defaults(&s->settings); lc_refill(s);
-    s->active=empty_rect(); lc_full_dirty(s);
+bool lc_init(LcSheet *s, int w, int h, double width_mm) {
+    if (w < 4 || h < 4 || w > LC_MAX_DIM || h > LC_MAX_DIM || !isfinite(width_mm) || width_mm < 10 ||
+        width_mm > 1000)
+        return false;
+    *s = (LcSheet){0};
+    s->w = w;
+    s->h = h;
+    s->width_mm = width_mm;
+    s->seed = 731;
+    s->cells = calloc((size_t)w * h, sizeof *s->cells);
+    s->flux = calloc((size_t)w * h, sizeof *s->flux);
+    if (!s->cells || !s->flux) {
+        lc_destroy(s);
+        return false;
+    }
+    lc_defaults(&s->settings);
+    lc_refill(s);
+    s->active = empty_rect();
+    lc_full_dirty(s);
     return true;
 }
-void lc_destroy(LcSheet *s) { free(s->cells); free(s->flux); *s=(LcSheet){0}; }
-void lc_refill(LcSheet *s) {
-    LcLedger *l=&s->ledger;
-    double old=l->cartridge+l->feed;
-    l->waste+=old; l->discarded[l->pen_ink]+=old*l->pen_concentration;
-    double volume=s->settings.v[LC_CARTRIDGE];
-    l->feed=fmin(.12,volume); l->cartridge=volume-l->feed;
-    l->pen_concentration=s->settings.v[LC_CONCENTRATION]; l->pen_ink=s->settings.ink;
-    l->introduced+=volume; l->supplied[l->pen_ink]+=volume*l->pen_concentration;
+void lc_destroy(LcSheet *s) {
+    free(s->cells);
+    free(s->flux);
+    *s = (LcSheet){0};
 }
-static void replenish(LcSheet *s,double dt) {
-    LcLedger *l=&s->ledger;
-    double rate=s->settings.v[LC_FEED]*3.8/s->settings.v[LC_VISCOSITY];
-    double amount=fmin(l->cartridge,fmin(fmax(0,.12-l->feed),dt*rate));
-    l->cartridge-=amount; l->feed+=amount;
+void lc_refill(LcSheet *s) {
+    LcLedger *l = &s->ledger;
+    double old = l->cartridge + l->feed;
+    l->waste += old;
+    l->discarded[l->pen_ink] += old * l->pen_concentration;
+    double volume = s->settings.v[LC_CARTRIDGE];
+    l->feed = fmin(.12, volume);
+    l->cartridge = volume - l->feed;
+    l->pen_concentration = s->settings.v[LC_CONCENTRATION];
+    l->pen_ink = s->settings.ink;
+    l->introduced += volume;
+    l->supplied[l->pen_ink] += volume * l->pen_concentration;
+}
+static void replenish(LcSheet *s, double dt) {
+    LcLedger *l = &s->ledger;
+    double rate = s->settings.v[LC_FEED] * 3.8 / s->settings.v[LC_VISCOSITY];
+    double amount = fmin(l->cartridge, fmin(fmax(0, .12 - l->feed), dt * rate));
+    l->cartridge -= amount;
+    l->feed += amount;
 }
 double lc_evaporation(const LcSettings *s) {
-    double t=s->v[LC_TEMP], kelvin=t+273.15;
-    double vapor_pa=610.94*exp(17.625*t/(t+243.04));
-    double density=vapor_pa/(461.5*kelvin);
-    double diffusion=2.5e-5*pow(kelvin/293.15,1.81)*101.325/s->v[LC_PRESSURE];
+    double t = s->v[LC_TEMP], kelvin = t + 273.15;
+    double vapor_pa = 610.94 * exp(17.625 * t / (t + 243.04));
+    double density = vapor_pa / (461.5 * kelvin);
+    double diffusion = 2.5e-5 * pow(kelvin / 293.15, 1.81) * 101.325 / s->v[LC_PRESSURE];
     /* kg/(m2 s) and uL/(mm2 s) have the same numerical value for water. */
-    return diffusion/.0012*density*(1.-s->v[LC_HUMIDITY]/100.);
+    return diffusion / .0012 * density * (1. - s->v[LC_HUMIDITY] / 100.);
 }
-static double weight(double dx,double dy,double cs,double sn,double a,double b) {
-    double along=(cs*dx+sn*dy)/a, across=(-sn*dx+cs*dy)/b;
-    return fmax(0.,1.-along*along-across*across);
+static double weight(double dx, double dy, double cs, double sn, double a, double b) {
+    double along = (cs * dx + sn * dy) / a, across = (-sn * dx + cs * dy) / b;
+    return fmax(0., 1. - along * along - across * across);
 }
-double lc_mark(LcSheet *s,double x,double y,double force,double tilt,double dt,double speed) {
-    if (!isfinite(x)||!isfinite(y)||!isfinite(force)||!isfinite(tilt)||!isfinite(dt)||
-        !isfinite(speed)||dt<=0||x<0||y<0||x>=s->width_mm||y>=s->width_mm*s->h/s->w) return 0;
-    const double *v=s->settings.v;
-    double cell=s->width_mm/s->w;
-    double radius=.5*(v[LC_TIP]+v[LC_FLEX]*clamp(force,0,1));
-    double spread=.055*sqrt(v[LC_TENSION]/63.*3.8/v[LC_VISCOSITY]) /sqrt(1.+fmax(0,speed)*.08);
-    double a=radius+spread, b=radius*v[LC_ASPECT]+spread;
-    double angle=(v[LC_ANGLE]+tilt)*pi/180., cs=cos(angle), sn=sin(angle);
+double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double dt, double speed) {
+    if (!isfinite(x) || !isfinite(y) || !isfinite(force) || !isfinite(tilt) || !isfinite(dt) ||
+        !isfinite(speed) || dt <= 0 || x < 0 || y < 0 || x >= s->width_mm ||
+        y >= s->width_mm * s->h / s->w)
+        return 0;
+    const double *v = s->settings.v;
+    double cell = s->width_mm / s->w;
+    double radius = .5 * (v[LC_TIP] + v[LC_FLEX] * clamp(force, 0, 1));
+    double spread =
+        .055 * sqrt(v[LC_TENSION] / 63. * 3.8 / v[LC_VISCOSITY]) / sqrt(1. + fmax(0, speed) * .08);
+    double a = radius + spread, b = radius * v[LC_ASPECT] + spread;
+    double angle = (v[LC_ANGLE] + tilt) * pi / 180., cs = cos(angle), sn = sin(angle);
     /* Integrate a sub-cell contact with a compact reconstruction footprint. */
-    a=fmax(a,cell*.76); b=fmax(b,cell*.76);
-    int x0=(int)fmax(0,floor((x-a)/cell)-1), x1=(int)fmin(s->w-1,ceil((x+a)/cell));
-    int y0=(int)fmax(0,floor((y-a)/cell)-1), y1=(int)fmin(s->h-1,ceil((y+a)/cell));
-    double sum=0;
-    for(int j=y0;j<=y1;j++) for(int i=x0;i<=x1;i++)
-        sum+=weight((i+.5)*cell-x,(j+.5)*cell-y,cs,sn,a,b);
-    double demand=(.018+.012*fmax(0,speed))*v[LC_TIP]/.48*(.6+clamp(force,0,1))*
-                  sqrt(v[LC_TENSION]/63.*3.8/v[LC_VISCOSITY]);
-    double amount=fmin(s->ledger.feed,demand*dt);
-    if(sum<=0 || amount<=0) return 0;
-    s->ledger.feed-=amount;
-    for(int j=y0;j<=y1;j++) for(int i=x0;i<=x1;i++) {
-        double dw=amount*weight((i+.5)*cell-x,(j+.5)*cell-y,cs,sn,a,b)/sum;
-        if(dw<=0) continue;
-        LcCell *c=&s->cells[j*s->w+i];
-        c->surface+=(float)dw;
-        c->mobile[s->ledger.pen_ink]+=(float)(dw*s->ledger.pen_concentration);
-        unsigned k=s->ledger.pen_ink;
-        unsigned old=c->order;
-        unsigned other[2], n=0;
-        for(unsigned m=0;m<3;m++) { unsigned q=(old>>(2*m))&3u;
-            if(q!=k && q<3 && (!n || q!=other[0]) && n<2) other[n++]=q; }
-        for(unsigned q=0;n<2 && q<3;q++) if(q!=k && (!n || q!=other[0])) other[n++]=q;
-        c->order=k|(other[0]<<2)|(other[1]<<4);
-        include(&s->active,i,j); include(&s->dirty,i,j);
-    }
+    a = fmax(a, cell * .76);
+    b = fmax(b, cell * .76);
+    int x0 = (int)fmax(0, floor((x - a) / cell) - 1), x1 = (int)fmin(s->w - 1, ceil((x + a) / cell));
+    int y0 = (int)fmax(0, floor((y - a) / cell) - 1), y1 = (int)fmin(s->h - 1, ceil((y + a) / cell));
+    double sum = 0;
+    for (int j = y0; j <= y1; j++)
+        for (int i = x0; i <= x1; i++)
+            sum += weight((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b);
+    /* Ink can enter along the wetted contact perimeter. Ramanujan's ellipse
+       approximation reduces to the circular tip diameter at aspect one. */
+    double aspect = v[LC_ASPECT];
+    double perimeter = .5 * (3 * (1 + aspect) - sqrt((3 + aspect) * (1 + 3 * aspect)));
+    double demand =
+        (v[LC_DWELL] / (1 + fmax(0, speed) / v[LC_BRIDGE_SPEED]) + v[LC_LINE_LOAD] * fmax(0, speed)) *
+        perimeter * v[LC_TIP] / .48 * (.6 + clamp(force, 0, 1)) *
+        sqrt(v[LC_TENSION] / 63. * 3.8 / v[LC_VISCOSITY]);
+    double amount = fmin(s->ledger.feed, demand * dt);
+    if (sum <= 0 || amount <= 0)
+        return 0;
+    s->ledger.feed -= amount;
+    for (int j = y0; j <= y1; j++)
+        for (int i = x0; i <= x1; i++) {
+            double dw = amount * weight((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b) / sum;
+            if (dw <= 0)
+                continue;
+            LcCell *c = &s->cells[j * s->w + i];
+            c->surface += (float)dw;
+            c->mobile[s->ledger.pen_ink] += (float)(dw * s->ledger.pen_concentration);
+            unsigned k = s->ledger.pen_ink;
+            unsigned old = c->order;
+            unsigned other[2], n = 0;
+            for (unsigned m = 0; m < 3; m++) {
+                unsigned q = (old >> (2 * m)) & 3u;
+                if (q != k && q < 3 && (!n || q != other[0]) && n < 2)
+                    other[n++] = q;
+            }
+            for (unsigned q = 0; n < 2 && q < 3; q++)
+                if (q != k && (!n || q != other[0]))
+                    other[n++] = q;
+            c->order = k | (other[0] << 2) | (other[1] << 4);
+            include(&s->active, i, j);
+            include(&s->dirty, i, j);
+        }
     return amount;
 }
-void lc_line(LcSheet *s,double x0,double y0,double x1,double y1,double force,double tilt,double dt) {
-    double distance=hypot(x1-x0,y1-y0);
-    if(!isfinite(distance)||!isfinite(dt)||dt<=0) return;
-    double spacing=fmax(.025,fmin(s->width_mm/s->w*.55,s->settings.v[LC_TIP]*.35));
-    int n=(int)clamp(ceil(distance/spacing),1,16384);
-    for(int i=1;i<=n;i++) {
-        double t=(double)i/n;
-        lc_mark(s,x0+(x1-x0)*t,y0+(y1-y0)*t,force,tilt,dt/n,distance/dt);
+void lc_line(LcSheet *s, double x0, double y0, double x1, double y1, double force, double tilt,
+             double dt) {
+    double distance = hypot(x1 - x0, y1 - y0);
+    if (!isfinite(distance) || !isfinite(dt) || dt <= 0)
+        return;
+    double spacing = fmax(.025, fmin(s->width_mm / s->w * .55, s->settings.v[LC_TIP] * .35));
+    int n = (int)clamp(ceil(distance / spacing), 1, 16384);
+    for (int i = 1; i <= n; i++) {
+        double t = (double)i / n;
+        lc_mark(s, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, force, tilt, dt / n, distance / dt);
     }
 }
-static void flow(LcSheet *s,int at,int to,double factor,double slope) {
-    LcCell *a=&s->cells[at], *b=&s->cells[to];
-    double q=(a->surface-b->surface)*factor+slope*(slope>0?a->surface:b->surface);
-    double p=(a->pore-b->pore)*factor*.12;
-    s->flux[at].pore-=(float)p; s->flux[to].pore+=(float)p;
-    if(q==0) return;
-    LcCell *src=q>0?a:b;
-    double fraction=q/fmax(1e-20,src->surface);
-    s->flux[at].water-=(float)q; s->flux[to].water+=(float)q;
-    for(int k=0;k<LC_COLORS;k++) {
-        float m=(float)(src->mobile[k]*fraction);
-        s->flux[at].color[k]-=m; s->flux[to].color[k]+=m;
+static void flow(LcSheet *s, int at, int to, double factor, double slope, double film) {
+    LcCell *a = &s->cells[at], *b = &s->cells[to];
+    double coverage = fmin(1.0, fmax(a->surface, b->surface) / film);
+    double q = (a->surface - b->surface) * factor * coverage +
+               slope * coverage * (slope > 0 ? a->surface : b->surface);
+    double p = (a->pore - b->pore) * factor * .12;
+    s->flux[at].pore -= (float)p;
+    s->flux[to].pore += (float)p;
+    if (q == 0)
+        return;
+    LcCell *src = q > 0 ? a : b;
+    double fraction = q / fmax(1e-20, src->surface);
+    s->flux[at].water -= (float)q;
+    s->flux[to].water += (float)q;
+    for (int k = 0; k < LC_COLORS; k++) {
+        float m = (float)(src->mobile[k] * fraction);
+        s->flux[at].color[k] -= m;
+        s->flux[to].color[k] += m;
     }
+}
+static void transport_step(LcSheet *s, double dt) {
+    if (lc_rect_empty(s->active))
+        return;
+    const double *v = s->settings.v;
+    double cell = s->width_mm / s->w, area = cell * cell;
+    double wick = v[LC_WICK] * dt / (area) * 3.8 / v[LC_VISCOSITY];
+    double fx = fmin(.13, wick * v[LC_FIBRE]), fy = fmin(.13, wick / v[LC_FIBRE]);
+    double gravity = .035 * dt * LC_HZ * sin(v[LC_SLOPE] * pi / 180.);
+    /* An intermittent film has less connected free surface across a cell face. */
+    double film = area * (.0005 + .0015 * v[LC_TOOTH]);
+    double evap = lc_evaporation(&s->settings) * area * dt;
+    LcRect r = s->active;
+    if (r.x0 > 0)
+        r.x0--;
+    if (r.y0 > 0)
+        r.y0--;
+    if (r.x1 < s->w)
+        r.x1++;
+    if (r.y1 < s->h)
+        r.y1++;
+    for (int y = r.y0; y < r.y1; y++)
+        for (int x = r.x0; x < r.x1; x++) {
+            int i = y * s->w + x;
+            if (x + 1 < r.x1)
+                flow(s, i, i + 1, fx, gravity, film);
+            if (y + 1 < r.y1)
+                flow(s, i, i + s->w, fy, 0, film);
+        }
+    s->active = empty_rect();
+    for (int y = r.y0; y < r.y1; y++)
+        for (int x = r.x0; x < r.x1; x++) {
+            int i = y * s->w + x;
+            LcCell *c = &s->cells[i];
+            LcFlux *f = &s->flux[i];
+            if (c->surface == 0 && c->pore == 0 && f->water == 0 && f->pore == 0)
+                continue;
+            double surface = fmax(0, c->surface + f->water), pore = fmax(0, c->pore + f->pore);
+            double absorbed = fmin(fmax(0, v[LC_CAPACITY] * area - pore), surface * v[LC_UPTAKE] * dt);
+            surface -= absorbed;
+            pore += absorbed;
+            double drain = pore * v[LC_BACKING] * dt;
+            pore -= drain;
+            s->ledger.backing += drain;
+            double es = fmin(surface, evap), ep = fmin(pore, (evap - es) * .28);
+            surface -= es;
+            pore -= ep;
+            s->ledger.evaporated += es + ep;
+            c->surface = (float)surface;
+            c->pore = (float)pore;
+            for (int k = 0; k < LC_COLORS; k++) {
+                double m = fmax(0, c->mobile[k] + f->color[k]);
+                double fraction = surface < 1e-9 ? 1.
+                                                 : fmin(1., v[LC_STAIN] * dt * (k == 1 ? 1.8 : 1) +
+                                                                absorbed / (surface + absorbed));
+                double bound = m * fraction;
+                c->mobile[k] = (float)(m - bound);
+                c->bound[k] += (float)bound;
+            }
+            *f = (LcFlux){0};
+            if (c->surface > 0 || c->pore > 0)
+                include(&s->active, x, y);
+            include(&s->dirty, x, y);
+        }
 }
 void lc_step(LcSheet *s) {
+    double dt = 1. / LC_HZ;
     s->tick++;
-    double dt=1./LC_HZ;
-    replenish(s,dt);
-    if(lc_rect_empty(s->active)) return;
-    const double *v=s->settings.v;
-    double cell=s->width_mm/s->w, area=cell*cell;
-    double wick=v[LC_WICK]*dt/(area)*3.8/v[LC_VISCOSITY];
-    double fx=fmin(.13,wick*v[LC_FIBRE]),fy=fmin(.13,wick/v[LC_FIBRE]);
-    double gravity=.035*sin(v[LC_SLOPE]*pi/180.);
-    double evap=lc_evaporation(&s->settings)*area*dt;
-    LcRect r=s->active;
-    if(r.x0>0) r.x0--; if(r.y0>0) r.y0--;
-    if(r.x1<s->w) r.x1++; if(r.y1<s->h) r.y1++;
-    for(int y=r.y0;y<r.y1;y++) for(int x=r.x0;x<r.x1;x++) {
-        int i=y*s->w+x;
-        if(x+1<r.x1) flow(s,i,i+1,fx,gravity);
-        if(y+1<r.y1) flow(s,i,i+s->w,fy,0);
-    }
-    s->active=empty_rect();
-    for(int y=r.y0;y<r.y1;y++) for(int x=r.x0;x<r.x1;x++) {
-        int i=y*s->w+x; LcCell *c=&s->cells[i]; LcFlux *f=&s->flux[i];
-        if(c->surface==0 && c->pore==0 && f->water==0 && f->pore==0) continue;
-        double surface=fmax(0,c->surface+f->water), pore=fmax(0,c->pore+f->pore);
-        double absorbed=fmin(fmax(0,v[LC_CAPACITY]*area-pore),surface*v[LC_UPTAKE]*dt);
-        surface-=absorbed; pore+=absorbed;
-        double drain=pore*v[LC_BACKING]*dt;
-        pore-=drain; s->ledger.backing+=drain;
-        double es=fmin(surface,evap), ep=fmin(pore,(evap-es)*.28);
-        surface-=es; pore-=ep; s->ledger.evaporated+=es+ep;
-        c->surface=(float)surface; c->pore=(float)pore;
-        for(int k=0;k<LC_COLORS;k++) {
-            double m=fmax(0,c->mobile[k]+f->color[k]);
-            double fraction=surface<1e-9?1.:fmin(1.,v[LC_STAIN]*dt*(k==1?1.8:1)+absorbed/(surface+absorbed));
-            double bound=m*fraction;
-            c->mobile[k]=(float)(m-bound); c->bound[k]+=(float)bound;
-        }
-        *f=(LcFlux){0};
-        if(c->surface>0 || c->pore>0) include(&s->active,x,y);
-        include(&s->dirty,x,y);
-    }
+    replenish(s, dt);
+    if (lc_rect_empty(s->active))
+        return;
+    const double *v = s->settings.v;
+    double cell = s->width_mm / s->w;
+    double diffusion = v[LC_WICK] * 3.8 / v[LC_VISCOSITY] * fmax(v[LC_FIBRE], 1 / v[LC_FIBRE]);
+    int substeps = (int)clamp(ceil(diffusion * dt / (.13 * cell * cell)), 1, 64);
+    for (int i = 0; i < substeps; i++)
+        transport_step(s, dt / substeps);
 }
 void lc_restore_bounds(LcSheet *s) {
-    s->active=empty_rect(); lc_full_dirty(s);
-    for(int y=0;y<s->h;y++) for(int x=0;x<s->w;x++) {
-        LcCell *c=&s->cells[y*s->w+x];
-        if(c->surface>0 || c->pore>0) include(&s->active,x,y);
-    }
+    s->active = empty_rect();
+    lc_full_dirty(s);
+    for (int y = 0; y < s->h; y++)
+        for (int x = 0; x < s->w; x++) {
+            LcCell *c = &s->cells[y * s->w + x];
+            if (c->surface > 0 || c->pore > 0)
+                include(&s->active, x, y);
+        }
 }
 LcBalance lc_balance(const LcSheet *s) {
-    LcBalance b={0}; const LcLedger *l=&s->ledger;
-    for(int i=0;i<s->w*s->h;i++) {
-        const LcCell *c=&s->cells[i]; b.surface+=c->surface; b.pore+=c->pore;
-        for(int k=0;k<LC_COLORS;k++) b.color[k]+=c->mobile[k]+c->bound[k];
+    LcBalance b = {0};
+    const LcLedger *l = &s->ledger;
+    for (int i = 0; i < s->w * s->h; i++) {
+        const LcCell *c = &s->cells[i];
+        b.surface += c->surface;
+        b.pore += c->pore;
+        for (int k = 0; k < LC_COLORS; k++)
+            b.color[k] += c->mobile[k] + c->bound[k];
     }
-    b.water=b.surface+b.pore+l->cartridge+l->feed+l->evaporated+l->backing+l->waste;
-    for(int k=0;k<LC_COLORS;k++) b.color[k]+=l->discarded[k];
-    b.color[l->pen_ink]+=(l->cartridge+l->feed)*l->pen_concentration;
+    b.water = b.surface + b.pore + l->cartridge + l->feed + l->evaporated + l->backing + l->waste;
+    for (int k = 0; k < LC_COLORS; k++)
+        b.color[k] += l->discarded[k];
+    b.color[l->pen_ink] += (l->cartridge + l->feed) * l->pen_concentration;
     return b;
 }
 double lc_smudge_mass(const LcSheet *s) {
-    double total=0;
-    for(int i=0;i<s->w*s->h;i++) for(int k=0;k<LC_COLORS;k++) total+=s->cells[i].mobile[k];
+    double total = 0;
+    for (int i = 0; i < s->w * s->h; i++)
+        for (int k = 0; k < LC_COLORS; k++)
+            total += s->cells[i].mobile[k];
     return total;
 }
-void lc_ink_pixel(const LcSheet *s,int x,int y,unsigned char rgba[4]) {
-    const LcCell *c=&s->cells[y*s->w+x];
-    const double dye[3][3]={{1.5,.83,.43},{1.35,1.38,1.40},{.13,.53,1.90}};
-    double density[3]={0}, invarea=1./pow(s->width_mm/s->w,2);
-    for(int k=0;k<3;k++) {
-        double m=(c->bound[k]+c->mobile[k])*invarea;
-        for(int j=0;j<3;j++) density[j]+=m*dye[k][j];
+void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
+    const LcCell *c = &s->cells[y * s->w + x];
+    if (!c->surface && !c->pore && !c->bound[0] && !c->bound[1] && !c->bound[2] && !c->mobile[0] &&
+        !c->mobile[1] && !c->mobile[2]) {
+        rgba[0] = rgba[1] = rgba[2] = 255;
+        rgba[3] = 0;
+        return;
     }
-    for(int j=0;j<3;j++) rgba[j]=(unsigned char)lrint(255*exp(-density[j]));
-    rgba[3]=(unsigned char)lrint(255*fmin(1.,(c->surface+.10*c->pore)*invarea*14));
+    const double dye[3][3] = {{1.5, .83, .43}, {1.35, 1.38, 1.40}, {.13, .53, 1.90}};
+    double density[3] = {0}, invarea = 1. / pow(s->width_mm / s->w, 2);
+    for (int k = 0; k < 3; k++) {
+        double m = (c->bound[k] + c->mobile[k]) * invarea;
+        for (int j = 0; j < 3; j++)
+            density[j] += m * dye[k][j];
+    }
+    /* An opaque carbon deposit scatters weakly. A younger transparent glaze
+       attenuates this returned light on its inward and outward paths. */
+    double carbon = .037 * (1 - exp(-c->bound[1] * invarea));
+    double above[3] = {0};
+    for (int layer = 0; layer < 3 && carbon > 0; layer++) {
+        unsigned k = (c->order >> (2 * layer)) & 3u;
+        if (k == 1 || k >= 3)
+            break;
+        for (int j = 0; j < 3; j++)
+            above[j] += c->bound[k] * invarea * dye[k][j];
+    }
+    for (int j = 0; j < 3; j++) {
+        double reflectance = exp(-density[j]) + carbon * exp(-2 * above[j]);
+        rgba[j] = (unsigned char)lrint(255 * fmin(1., reflectance));
+    }
+    rgba[3] = (unsigned char)lrint(255 * fmin(1., (c->surface + .10 * c->pore) * invarea * 14));
 }

@@ -9,6 +9,8 @@ function load(fail = '') {
   const events = {}, files = new Map(), calls = [], barriers = [];
   const input = { files: [], click() { calls.push('picker'); } };
   const page = { import: input, progress: {}, boot: {}, canvas: { focus() { calls.push('focus'); } } };
+  Object.assign(page, {entry:{showModal(){calls.push('editor');},close(){calls.push('closed');}},
+    entryValue:{focus(){},select(){}},entryLabel:{},entryError:{},entryCancel:{},entryForm:{}});
   const shared = {
     console, Blob, Uint8Array, Promise, setTimeout(fn) { fn(); },
     document: {
@@ -48,6 +50,8 @@ test('loose files and persistence run before main; lifecycle and file transfers'
   m.studioOpen(2);assert.equal(input.accept,'.lua');await input.onchange();
   input.files=[{arrayBuffer:async()=>new Uint8Array([1,2]).buffer}];await input.onchange();
   assert.ok(!files.has('/tmp/import')&&calls.some(c=>Array.isArray(c)&&c[0]==='ccall'));
+  m.studioEdit(1,'Aspect','1');page.entryForm.onsubmit({preventDefault(){}});page.entryCancel.onclick();
+  m.ccall=()=>0;m.studioEdit(-1,'Name','My ink');page.entryForm.onsubmit({preventDefault(){}});assert.ok(page.entryError.textContent);
   for(const kind of [0,1,3,4]){files.set('/tmp/export',new Uint8Array([1]));m.studioDownload(kind);}
   assert.ok(calls.includes('studio.png')&&calls.includes('liquid-color.lcw'));
 });

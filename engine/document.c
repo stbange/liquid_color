@@ -15,161 +15,329 @@
 
 /* LCW1 consists of little-endian IEEE fields and sorted nonempty cell records.
    The final checksum covers everything preceding it, including format version. */
-typedef struct { unsigned char *p; size_t len, cap; bool bad; } Writer;
-typedef struct { const unsigned char *p; size_t len, pos; bool bad; } Reader;
-static void put(Writer *w,const void *p,size_t n) {
-    if(w->bad) return;
-    if(w->len+n>w->cap) {
-        size_t cap=2*(w->len+n)+512;
-        void *grown=realloc(w->p,cap);
-        if(!grown) { w->bad=true; return; }
-        w->p=grown; w->cap=cap;
+typedef struct {
+    unsigned char *p;
+    size_t len, cap;
+    bool bad;
+} Writer;
+typedef struct {
+    const unsigned char *p;
+    size_t len, pos;
+    bool bad;
+} Reader;
+static void put(Writer *w, const void *p, size_t n) {
+    if (w->bad)
+        return;
+    if (w->len + n > w->cap) {
+        size_t cap = 2 * (w->len + n) + 512;
+        void *grown = realloc(w->p, cap);
+        if (!grown) {
+            w->bad = true;
+            return;
+        }
+        w->p = grown;
+        w->cap = cap;
     }
-    memcpy(w->p+w->len,p,n); w->len+=n;
+    memcpy(w->p + w->len, p, n);
+    w->len += n;
 }
-static void get(Reader *r,void *out,size_t n) {
-    if(n>r->len-r->pos) { r->bad=true; memset(out,0,n); return; }
-    memcpy(out,r->p+r->pos,n); r->pos+=n;
+static void get(Reader *r, void *out, size_t n) {
+    if (n > r->len - r->pos) {
+        r->bad = true;
+        memset(out, 0, n);
+        return;
+    }
+    memcpy(out, r->p + r->pos, n);
+    r->pos += n;
 }
-static void u32w(Writer *w,uint32_t a) {
-    unsigned char b[4]; for(int i=0;i<4;i++) b[i]=(unsigned char)(a>>(8*i)); put(w,b,4);
+static void u32w(Writer *w, uint32_t a) {
+    unsigned char b[4];
+    for (int i = 0; i < 4; i++)
+        b[i] = (unsigned char)(a >> (8 * i));
+    put(w, b, 4);
 }
 static uint32_t u32r(Reader *r) {
-    unsigned char b[4]; get(r,b,4);
-    return b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);
+    unsigned char b[4];
+    get(r, b, 4);
+    return b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
-static void u64w(Writer *w,uint64_t a) { u32w(w,(uint32_t)a); u32w(w,(uint32_t)(a>>32)); }
-static uint64_t u64r(Reader *r) { uint64_t lo=u32r(r); return lo|((uint64_t)u32r(r)<<32); }
-static void dw(Writer *w,double x) { uint64_t a; memcpy(&a,&x,8); u64w(w,a); }
-static double dr(Reader *r) { uint64_t a=u64r(r);double x;memcpy(&x,&a,8);return x; }
-static double amount(Reader *r) {
-    double x=dr(r); if(!isfinite(x)||x<0||x>1e14) r->bad=true; return x;
+static void u64w(Writer *w, uint64_t a) {
+    u32w(w, (uint32_t)a);
+    u32w(w, (uint32_t)(a >> 32));
 }
-static void fw(Writer *w,float x) { uint32_t a;memcpy(&a,&x,4);u32w(w,a); }
-static float fr(Reader *r) {
-    uint32_t a=u32r(r);float x;memcpy(&x,&a,4);
-    if(!isfinite(x)||x<0||x>1e14f) r->bad=true;
+static uint64_t u64r(Reader *r) {
+    uint64_t lo = u32r(r);
+    return lo | ((uint64_t)u32r(r) << 32);
+}
+static void dw(Writer *w, double x) {
+    uint64_t a;
+    memcpy(&a, &x, 8);
+    u64w(w, a);
+}
+static double dr(Reader *r) {
+    uint64_t a = u64r(r);
+    double x;
+    memcpy(&x, &a, 8);
     return x;
 }
-static void name(Reader *r,char *s) {
-    get(r,s,LC_NAME);
-    if(!s[0] || !memchr(s,0,LC_NAME)) r->bad=true;
+static double amount(Reader *r) {
+    double x = dr(r);
+    if (!isfinite(x) || x < 0 || x > 1e14)
+        r->bad = true;
+    return x;
 }
-static uint32_t hash(const unsigned char *p,size_t n) {
-    uint32_t h=2166136261u; for(size_t i=0;i<n;i++) h=(h^p[i])*16777619u; return h;
+static void fw(Writer *w, float x) {
+    uint32_t a;
+    memcpy(&a, &x, 4);
+    u32w(w, a);
 }
-void lc_free_bytes(LcBytes *b) { free(b->data); *b=(LcBytes){0}; }
-bool lc_encode(const LcSheet *s,LcBytes *out) {
-    Writer w={0}; put(&w,"LCW1",4); u32w(&w,(uint32_t)s->w); u32w(&w,(uint32_t)s->h);
-    dw(&w,s->width_mm); u32w(&w,s->seed); u64w(&w,s->tick); u32w(&w,s->paused);
-    const LcSettings *p=&s->settings;
-    u32w(&w,LC_PARAMS); for(int i=0;i<LC_PARAMS;i++) dw(&w,p->v[i]);
-    u32w(&w,p->ink); put(&w,p->ids,sizeof p->ids); put(&w,p->pack,LC_NAME); put(&w,p->name,LC_NAME);
-    const LcLedger *l=&s->ledger;
-    dw(&w,l->cartridge); dw(&w,l->feed); dw(&w,l->pen_concentration); u32w(&w,l->pen_ink);
-    dw(&w,l->introduced); dw(&w,l->evaporated); dw(&w,l->backing); dw(&w,l->waste);
-    for(int k=0;k<LC_COLORS;k++) { dw(&w,l->supplied[k]); dw(&w,l->discarded[k]); }
-    for(int i=0;i<s->w*s->h;i++) {
-        const LcCell *c=&s->cells[i];
-        if(!c->surface&&!c->pore&&!c->bound[0]&&!c->bound[1]&&!c->bound[2]&&
-           !c->mobile[0]&&!c->mobile[1]&&!c->mobile[2]) continue;
-        u32w(&w,(uint32_t)i); fw(&w,c->surface); fw(&w,c->pore);
-        for(int k=0;k<LC_COLORS;k++) { fw(&w,c->mobile[k]);fw(&w,c->bound[k]); }
-        u32w(&w,c->order);
+static float fr(Reader *r) {
+    uint32_t a = u32r(r);
+    float x;
+    memcpy(&x, &a, 4);
+    if (!isfinite(x) || x < 0 || x > 1e14f)
+        r->bad = true;
+    return x;
+}
+static void name(Reader *r, char *s) {
+    get(r, s, LC_NAME);
+    if (!s[0] || !memchr(s, 0, LC_NAME))
+        r->bad = true;
+}
+static uint32_t hash(const unsigned char *p, size_t n) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+void lc_free_bytes(LcBytes *b) {
+    free(b->data);
+    *b = (LcBytes){0};
+}
+bool lc_encode(const LcSheet *s, LcBytes *out) {
+    Writer w = {0};
+    put(&w, "LCW1", 4);
+    u32w(&w, (uint32_t)s->w);
+    u32w(&w, (uint32_t)s->h);
+    dw(&w, s->width_mm);
+    u32w(&w, s->seed);
+    u64w(&w, s->tick);
+    u32w(&w, s->paused);
+    const LcSettings *p = &s->settings;
+    u32w(&w, LC_PARAMS);
+    for (int i = 0; i < LC_PARAMS; i++)
+        dw(&w, p->v[i]);
+    u32w(&w, p->ink);
+    put(&w, p->ids, sizeof p->ids);
+    put(&w, p->pack, LC_NAME);
+    put(&w, p->name, LC_NAME);
+    const LcLedger *l = &s->ledger;
+    dw(&w, l->cartridge);
+    dw(&w, l->feed);
+    dw(&w, l->pen_concentration);
+    u32w(&w, l->pen_ink);
+    dw(&w, l->introduced);
+    dw(&w, l->evaporated);
+    dw(&w, l->backing);
+    dw(&w, l->waste);
+    for (int k = 0; k < LC_COLORS; k++) {
+        dw(&w, l->supplied[k]);
+        dw(&w, l->discarded[k]);
     }
-    u32w(&w,hash(w.p,w.len));
-    if(w.bad) {free(w.p);return false;}
-    *out=(LcBytes){w.p,w.len}; return true;
-}
-bool lc_decode(LcSheet *target,const void *data,size_t size) {
-    if(!data || size<32 || size>192u*1024*1024 || memcmp(data,"LCW1",4)) return false;
-    Reader tail={(const unsigned char*)data+size-4,4,0,false};
-    if(u32r(&tail)!=hash(data,size-4)) return false;
-    Reader r={data,size-4,4,false};
-    uint32_t w=u32r(&r), h=u32r(&r); double width=dr(&r);
-    LcSheet s={0};
-    if(w>LC_MAX_DIM || h>LC_MAX_DIM || !lc_init(&s,(int)w,(int)h,width)) return false;
-    s.seed=u32r(&r); s.tick=u64r(&r); uint32_t paused=u32r(&r); s.paused=paused!=0;
-    if(paused>1 || u32r(&r)!=LC_PARAMS) r.bad=true;
-    LcSettings *p=&s.settings;
-    for(int i=0;i<LC_PARAMS;i++) p->v[i]=dr(&r);
-    p->ink=u32r(&r);
-    for(int i=0;i<3;i++) name(&r,p->ids[i]);
-    name(&r,p->pack); name(&r,p->name);
-    LcLedger *l=&s.ledger;
-    l->cartridge=amount(&r); l->feed=amount(&r); l->pen_concentration=amount(&r); l->pen_ink=u32r(&r);
-    l->introduced=amount(&r); l->evaporated=amount(&r); l->backing=amount(&r); l->waste=amount(&r);
-    for(int k=0;k<LC_COLORS;k++) {l->supplied[k]=amount(&r);l->discarded[k]=amount(&r);}
-    if(l->pen_ink>=LC_COLORS || !lc_valid_settings(p) || (r.len-r.pos)%40) r.bad=true;
-    uint32_t next=0;
-    while(!r.bad && r.pos<r.len) {
-        uint32_t idx=u32r(&r);
-        if(idx<next || idx>=w*h) {r.bad=true;break;}
-        next=idx+1; LcCell *c=&s.cells[idx];
-        c->surface=fr(&r);c->pore=fr(&r);
-        for(int k=0;k<LC_COLORS;k++){c->mobile[k]=fr(&r);c->bound[k]=fr(&r);}
-        c->order=u32r(&r);
-        if(c->order>63) r.bad=true;
+    for (int i = 0; i < s->w * s->h; i++) {
+        const LcCell *c = &s->cells[i];
+        if (!c->surface && !c->pore && !c->bound[0] && !c->bound[1] && !c->bound[2] && !c->mobile[0] &&
+            !c->mobile[1] && !c->mobile[2])
+            continue;
+        u32w(&w, (uint32_t)i);
+        fw(&w, c->surface);
+        fw(&w, c->pore);
+        for (int k = 0; k < LC_COLORS; k++) {
+            fw(&w, c->mobile[k]);
+            fw(&w, c->bound[k]);
+        }
+        u32w(&w, c->order);
     }
-    if(r.bad) {lc_destroy(&s);return false;}
-    lc_restore_bounds(&s);lc_destroy(target);*target=s;return true;
-}
-static void clear_stack(LcBytes *stack,int *len) {
-    while(*len>0) lc_free_bytes(&stack[--*len]);
-}
-void lc_history_clear(LcHistory *h) {clear_stack(h->undo,&h->nu);clear_stack(h->redo,&h->nr);}
-static void push(LcBytes *stack,int *len,LcBytes b) {
-    size_t total=b.size;
-    for(int i=0;i<*len;i++) total+=stack[i].size;
-    while(*len && (*len==16 || total>64u*1024*1024)) {
-        total-=stack[0].size;lc_free_bytes(&stack[0]);--*len;
-        memmove(stack,stack+1,(size_t)*len*sizeof *stack);
+    u32w(&w, hash(w.p, w.len));
+    if (w.bad) {
+        free(w.p);
+        return false;
     }
-    stack[(*len)++]=b;
+    *out = (LcBytes){w.p, w.len};
+    return true;
 }
-void lc_commit_snapshot(LcHistory *h,LcBytes b) {push(h->undo,&h->nu,b);clear_stack(h->redo,&h->nr);}
-bool lc_checkpoint(LcHistory *h,const LcSheet *s) {
-    LcBytes b={0};if(!lc_encode(s,&b)) return false;
-    lc_commit_snapshot(h,b);return true;
+bool lc_decode(LcSheet *target, const void *data, size_t size) {
+    if (!data || size < 32 || size > 192u * 1024 * 1024 || memcmp(data, "LCW1", 4))
+        return false;
+    Reader tail = {(const unsigned char *)data + size - 4, 4, 0, false};
+    if (u32r(&tail) != hash(data, size - 4))
+        return false;
+    Reader r = {data, size - 4, 4, false};
+    uint32_t w = u32r(&r), h = u32r(&r);
+    double width = dr(&r);
+    LcSheet s = {0};
+    if (w > LC_MAX_DIM || h > LC_MAX_DIM || !lc_init(&s, (int)w, (int)h, width))
+        return false;
+    s.seed = u32r(&r);
+    s.tick = u64r(&r);
+    uint32_t paused = u32r(&r);
+    s.paused = paused != 0;
+    uint32_t count = u32r(&r);
+    if (paused > 1 || (count != LC_PARAMS && count != LC_DWELL)) {
+        lc_destroy(&s);
+        return false;
+    }
+    LcSettings *p = &s.settings;
+    for (uint32_t i = 0; i < count; i++)
+        p->v[i] = dr(&r);
+    p->ink = u32r(&r);
+    for (int i = 0; i < 3; i++)
+        name(&r, p->ids[i]);
+    name(&r, p->pack);
+    name(&r, p->name);
+    LcLedger *l = &s.ledger;
+    l->cartridge = amount(&r);
+    l->feed = amount(&r);
+    l->pen_concentration = amount(&r);
+    l->pen_ink = u32r(&r);
+    l->introduced = amount(&r);
+    l->evaporated = amount(&r);
+    l->backing = amount(&r);
+    l->waste = amount(&r);
+    for (int k = 0; k < LC_COLORS; k++) {
+        l->supplied[k] = amount(&r);
+        l->discarded[k] = amount(&r);
+    }
+    if (l->pen_ink >= LC_COLORS || !lc_valid_settings(p) || (r.len - r.pos) % 40)
+        r.bad = true;
+    uint32_t next = 0;
+    while (!r.bad && r.pos < r.len) {
+        uint32_t idx = u32r(&r);
+        if (idx < next || idx >= w * h) {
+            r.bad = true;
+            break;
+        }
+        next = idx + 1;
+        LcCell *c = &s.cells[idx];
+        c->surface = fr(&r);
+        c->pore = fr(&r);
+        for (int k = 0; k < LC_COLORS; k++) {
+            c->mobile[k] = fr(&r);
+            c->bound[k] = fr(&r);
+        }
+        c->order = u32r(&r);
+        if (c->order > 63)
+            r.bad = true;
+    }
+    if (r.bad) {
+        lc_destroy(&s);
+        return false;
+    }
+    lc_restore_bounds(&s);
+    lc_destroy(target);
+    *target = s;
+    return true;
 }
-bool lc_history_move(LcHistory *h,LcSheet *s,bool redo) {
-    LcBytes *from=redo?h->redo:h->undo,*to=redo?h->undo:h->redo;
-    int *nf=redo?&h->nr:&h->nu,*nt=redo?&h->nu:&h->nr;
-    if(!*nf) return false;
-    LcBytes current={0},*previous=&from[*nf-1];
-    if(!lc_encode(s,&current))return false;
-    if(!lc_decode(s,previous->data,previous->size)) {lc_free_bytes(&current);return false;}
-    lc_free_bytes(previous);--*nf;push(to,nt,current);return true;
+static void clear_stack(LcBytes *stack, int *len) {
+    while (*len > 0)
+        lc_free_bytes(&stack[--*len]);
 }
-bool lc_read_file(const char *path,size_t limit,LcBytes *out) {
-    FILE *f=fopen(path,"rb");if(!f)return false;
-    long n=-1;if(fseek(f,0,SEEK_END)==0)n=ftell(f);
-    if(n<0 || (size_t)n>limit || fseek(f,0,SEEK_SET)!=0) {fclose(f);return false;}
-    unsigned char *p=malloc((size_t)n+1);
-    bool ok=p && fread(p,1,(size_t)n,f)==(size_t)n;
-    fclose(f);if(!ok){free(p);return false;}
-    p[n]=0;*out=(LcBytes){p,(size_t)n};return true;
+void lc_history_clear(LcHistory *h) {
+    clear_stack(h->undo, &h->nu);
+    clear_stack(h->redo, &h->nr);
 }
-bool lc_save_file(const char *path,const void *data,size_t size) {
-    size_t n=strlen(path);char *tmp=malloc(n+16);if(!tmp)return false;
-    snprintf(tmp,n+16,"%s.XXXXXX",path);
+static void push(LcBytes *stack, int *len, LcBytes b) {
+    size_t total = b.size;
+    for (int i = 0; i < *len; i++)
+        total += stack[i].size;
+    while (*len && (*len == 16 || total > 64u * 1024 * 1024)) {
+        total -= stack[0].size;
+        lc_free_bytes(&stack[0]);
+        --*len;
+        memmove(stack, stack + 1, (size_t)*len * sizeof *stack);
+    }
+    stack[(*len)++] = b;
+}
+void lc_commit_snapshot(LcHistory *h, LcBytes b) {
+    push(h->undo, &h->nu, b);
+    clear_stack(h->redo, &h->nr);
+}
+bool lc_checkpoint(LcHistory *h, const LcSheet *s) {
+    LcBytes b = {0};
+    if (!lc_encode(s, &b))
+        return false;
+    lc_commit_snapshot(h, b);
+    return true;
+}
+bool lc_history_move(LcHistory *h, LcSheet *s, bool redo) {
+    LcBytes *from = redo ? h->redo : h->undo, *to = redo ? h->undo : h->redo;
+    int *nf = redo ? &h->nr : &h->nu, *nt = redo ? &h->nu : &h->nr;
+    if (!*nf)
+        return false;
+    LcBytes current = {0}, *previous = &from[*nf - 1];
+    if (!lc_encode(s, &current))
+        return false;
+    if (!lc_decode(s, previous->data, previous->size)) {
+        lc_free_bytes(&current);
+        return false;
+    }
+    lc_free_bytes(previous);
+    --*nf;
+    push(to, nt, current);
+    return true;
+}
+bool lc_read_file(const char *path, size_t limit, LcBytes *out) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return false;
+    long n = -1;
+    if (fseek(f, 0, SEEK_END) == 0)
+        n = ftell(f);
+    if (n < 0 || (size_t)n > limit || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+    unsigned char *p = malloc((size_t)n + 1);
+    bool ok = p && fread(p, 1, (size_t)n, f) == (size_t)n;
+    fclose(f);
+    if (!ok) {
+        free(p);
+        return false;
+    }
+    p[n] = 0;
+    *out = (LcBytes){p, (size_t)n};
+    return true;
+}
+bool lc_save_file(const char *path, const void *data, size_t size) {
+    size_t n = strlen(path);
+    char *tmp = malloc(n + 16);
+    if (!tmp)
+        return false;
+    snprintf(tmp, n + 16, "%s.XXXXXX", path);
 #ifdef _WIN32
-    FILE *f=NULL;
-    if(_mktemp_s(tmp,n+16)==0) f=fopen(tmp,"wbx");
+    FILE *f = NULL;
+    if (_mktemp_s(tmp, n + 16) == 0)
+        f = fopen(tmp, "wbx");
 #else
-    int fd=mkstemp(tmp);FILE *f=fd<0?NULL:fdopen(fd,"wb");
-    if(fd>=0 && !f) close(fd);
+    int fd = mkstemp(tmp);
+    FILE *f = fd < 0 ? NULL : fdopen(fd, "wb");
+    if (fd >= 0 && !f)
+        close(fd);
 #endif
-    bool ok=false;
-    if(f) {
-        bool written=fwrite(data,1,size,f)==size && fflush(f)==0;
-        ok=fclose(f)==0 && written;
+    bool ok = false;
+    if (f) {
+        bool written = fwrite(data, 1, size, f) == size && fflush(f) == 0;
+        ok = fclose(f) == 0 && written;
 #ifdef _WIN32
-        if(ok) ok=MoveFileExA(tmp,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+        if (ok)
+            ok = MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
-        if(ok) ok=rename(tmp,path)==0;
+        if (ok)
+            ok = rename(tmp, path) == 0;
 #endif
     }
-    if(!ok) remove(tmp);
-    free(tmp);return ok;
+    if (!ok)
+        remove(tmp);
+    free(tmp);
+    return ok;
 }

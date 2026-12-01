@@ -4,195 +4,391 @@
 #include <stdlib.h>
 #include <string.h>
 
-static struct nk_color rgb(int r,int g,int b){return nk_rgb(r,g,b);}
-static struct nk_color forest(void){return rgb(37,66,55);}
-static struct nk_color paper(void){return rgb(249,247,240);}
-static struct nk_color quiet(void){return rgb(94,103,92);}
-static void panel(Studio *a,const char *id,struct nk_rect rect,struct nk_color bg,nk_flags flags){
-    struct nk_context *n=&a->nk;
-    n->style.window.fixed_background=nk_style_item_color(bg);
-    nk_window_set_bounds(n,id,rect);
-    nk_begin(n,id,rect,flags);
+static struct nk_color rgb(int r, int g, int b) {
+    return nk_rgb(r, g, b);
 }
-static void font(Studio *a,struct nk_font *f){nk_style_set_font(&a->nk,&f->handle);}
+static struct nk_color forest(void) {
+    return rgb(37, 66, 55);
+}
+static struct nk_color paper(void) {
+    return rgb(249, 247, 240);
+}
+static struct nk_color quiet(void) {
+    return rgb(94, 103, 92);
+}
+static void panel(Studio *a, const char *id, struct nk_rect rect, struct nk_color bg, nk_flags flags) {
+    struct nk_context *n = &a->nk;
+    n->style.window.fixed_background = nk_style_item_color(bg);
+    nk_window_set_bounds(n, id, rect);
+    nk_begin(n, id, rect, flags);
+}
+static void font(Studio *a, struct nk_font *f) {
+    nk_style_set_font(&a->nk, &f->handle);
+}
 static void theme(Studio *a) {
-    struct nk_context *n=&a->nk;
+    struct nk_context *n = &a->nk;
     struct nk_color palette[NK_COLOR_COUNT];
-    for(int i=0;i<NK_COLOR_COUNT;i++)palette[i]=rgb(230,232,220);
-    palette[NK_COLOR_TEXT]=forest();palette[NK_COLOR_WINDOW]=paper();palette[NK_COLOR_HEADER]=forest();
-    palette[NK_COLOR_BORDER]=rgb(204,207,192);palette[NK_COLOR_BUTTON]=rgb(234,236,225);
-    palette[NK_COLOR_BUTTON_HOVER]=rgb(216,225,209);palette[NK_COLOR_BUTTON_ACTIVE]=rgb(195,210,187);
-    palette[NK_COLOR_SLIDER]=rgb(210,215,196);palette[NK_COLOR_SLIDER_CURSOR]=forest();
-    palette[NK_COLOR_SLIDER_CURSOR_HOVER]=rgb(67,94,71);palette[NK_COLOR_SLIDER_CURSOR_ACTIVE]=forest();
-    palette[NK_COLOR_SCROLLBAR]=paper();palette[NK_COLOR_SCROLLBAR_CURSOR]=rgb(201,204,187);
-    palette[NK_COLOR_EDIT]=rgb(242,242,231);palette[NK_COLOR_EDIT_CURSOR]=forest();
-    nk_style_from_table(n,palette);n->style.button.rounding=4;n->style.button.border=0;
-    n->style.button.padding=nk_vec2(4,3);n->style.window.scrollbar_size=nk_vec2(6,6);
-    n->style.window.spacing=nk_vec2(6,5);n->style.window.padding=nk_vec2(0,0);
-    n->style.edit.rounding=3;font(a,a->body);
+    for (int i = 0; i < NK_COLOR_COUNT; i++)
+        palette[i] = rgb(230, 232, 220);
+    palette[NK_COLOR_TEXT] = forest();
+    palette[NK_COLOR_WINDOW] = paper();
+    palette[NK_COLOR_HEADER] = forest();
+    palette[NK_COLOR_BORDER] = rgb(204, 207, 192);
+    palette[NK_COLOR_BUTTON] = rgb(234, 236, 225);
+    palette[NK_COLOR_BUTTON_HOVER] = rgb(216, 225, 209);
+    palette[NK_COLOR_BUTTON_ACTIVE] = rgb(195, 210, 187);
+    palette[NK_COLOR_SLIDER] = rgb(210, 215, 196);
+    palette[NK_COLOR_SLIDER_CURSOR] = forest();
+    palette[NK_COLOR_SLIDER_CURSOR_HOVER] = rgb(67, 94, 71);
+    palette[NK_COLOR_SLIDER_CURSOR_ACTIVE] = forest();
+    palette[NK_COLOR_SCROLLBAR] = paper();
+    palette[NK_COLOR_SCROLLBAR_CURSOR] = rgb(201, 204, 187);
+    palette[NK_COLOR_EDIT] = rgb(242, 242, 231);
+    palette[NK_COLOR_EDIT_CURSOR] = forest();
+    nk_style_from_table(n, palette);
+    n->style.button.rounding = 4;
+    n->style.button.border = 0;
+    n->style.button.padding = nk_vec2(4, 3);
+    n->style.window.scrollbar_size = nk_vec2(6, 6);
+    n->style.window.spacing = nk_vec2(6, 5);
+    n->style.window.padding = nk_vec2(0, 0);
+    n->style.edit.rounding = 3;
+    font(a, a->body);
 }
-static void pos(struct nk_context *n,float x,float y,float w,float h){nk_layout_space_push(n,nk_rect(x,y,w,h));}
-static bool button(Studio *a,const char *label,bool selected,bool dark) {
-    #ifdef LC_TEST_DRIVER
-    if(a->control_count<128){
-        int i=a->control_count++; SDL_strlcpy(a->controls[i].label,label,64);
-        a->controls[i].rect=nk_widget_bounds(&a->nk);
+static void pos(struct nk_context *n, float x, float y, float w, float h) {
+    nk_layout_space_push(n, nk_rect(x, y, w, h));
+}
+static bool button(Studio *a, const char *label, bool selected, bool dark) {
+#ifdef LC_TEST_DRIVER
+    if (a->control_count < 128) {
+        int i = a->control_count++;
+        SDL_strlcpy(a->controls[i].label, label, 64);
+        a->controls[i].rect = nk_widget_bounds(&a->nk);
     }
 #endif
-    struct nk_style_button b=a->nk.style.button;
-    if(selected||dark){
-        b.normal=nk_style_item_color(dark?rgb(54,79,66):forest());
-        b.hover=nk_style_item_color(rgb(70,96,79));b.active=nk_style_item_color(rgb(45,76,58));
-        b.text_normal=b.text_hover=b.text_active=rgb(248,246,233);
+    struct nk_style_button b = a->nk.style.button;
+    if (selected || dark) {
+        b.normal = nk_style_item_color(dark ? rgb(54, 79, 66) : forest());
+        b.hover = nk_style_item_color(rgb(70, 96, 79));
+        b.active = nk_style_item_color(rgb(45, 76, 58));
+        b.text_normal = b.text_hover = b.text_active = rgb(248, 246, 233);
     }
-    return nk_button_label_styled(&a->nk,&b,label)!=0;
+    return nk_button_label_styled(&a->nk, &b, label) != 0;
 }
 static void header(Studio *a) {
-    struct nk_context *n=&a->nk;
-    panel(a,"header",nk_rect(0,0,(float)a->w,60),forest(),NK_WINDOW_NO_SCROLLBAR);
-    nk_layout_space_begin(n,NK_STATIC,60,8);
-    float left=a->w<430?12:22;
-    pos(n,left,8,a->mobile?158:210,43);font(a,a->title);
-    nk_label_colored(n,"Liquid Color",NK_TEXT_LEFT,rgb(253,246,222));font(a,a->body);
-    int end=a->w-12;
-    if(a->mobile){pos(n,end-57,11,57,38);if(button(a,a->drawer?"Close":"Tools",false,true)){a->drawer=!a->drawer;a->menu=0;}end-=63;}
-    pos(n,end-57,11,57,38);if(button(a,"File",false,true)){a->menu=!a->menu;a->drawer=0;}end-=63;
-    if(a->w>=355){
-        pos(n,end-57,11,57,38);if(button(a,"Undo",false,true))lc_action(a,"undo");end-=63;
+    struct nk_context *n = &a->nk;
+    panel(a, "header", nk_rect(0, 0, (float)a->w, 60), forest(), NK_WINDOW_NO_SCROLLBAR);
+    nk_layout_space_begin(n, NK_STATIC, 60, 8);
+    float left = a->w < 430 ? 12 : 22;
+    pos(n, left, 8, a->mobile ? 158 : 210, 43);
+    font(a, a->title);
+    nk_label_colored(n, "Liquid Color", NK_TEXT_LEFT, rgb(253, 246, 222));
+    font(a, a->body);
+    int end = a->w - 12;
+    if (a->mobile) {
+        pos(n, end - 57, 11, 57, 38);
+        if (button(a, a->drawer ? "Close" : "Tools", false, true)) {
+            a->drawer = !a->drawer;
+            a->menu = 0;
+        }
+        end -= 63;
     }
-    if(!a->mobile){
-        pos(n,end-60,11,60,38);if(button(a,"Redo",false,true))lc_action(a,"redo");
-        pos(n,end-124,11,58,38);if(button(a,"Save",false,true))lc_action(a,"save");
-        pos(n,235,16,165,27);font(a,a->small);nk_label_colored(n,"FOUNTAIN PEN STUDIO",NK_TEXT_LEFT,rgb(186,202,177));
+    pos(n, end - 57, 11, 57, 38);
+    if (button(a, "File", false, true)) {
+        a->menu = !a->menu;
+        a->drawer = 0;
     }
-    nk_layout_space_end(n);nk_end(n);font(a,a->body);
+    end -= 63;
+    if (a->w >= 355) {
+        pos(n, end - 57, 11, 57, 38);
+        if (button(a, "Undo", false, true))
+            lc_action(a, "undo");
+        end -= 63;
+    }
+    if (!a->mobile) {
+        pos(n, end - 60, 11, 60, 38);
+        if (button(a, "Redo", false, true))
+            lc_action(a, "redo");
+        pos(n, end - 124, 11, 58, 38);
+        if (button(a, "Save", false, true))
+            lc_action(a, "save");
+        pos(n, 235, 16, 165, 27);
+        font(a, a->small);
+        nk_label_colored(n, "FOUNTAIN PEN STUDIO", NK_TEXT_LEFT, rgb(186, 202, 177));
+    }
+    nk_layout_space_end(n);
+    nk_end(n);
+    font(a, a->body);
 }
-static void section(Studio *a,const char *title) {
-    font(a,a->small);nk_layout_row_dynamic(&a->nk,20,1);nk_label_colored(&a->nk,title,NK_TEXT_LEFT,quiet());font(a,a->body);
+static void section(Studio *a, const char *title) {
+    font(a, a->small);
+    nk_layout_row_dynamic(&a->nk, 20, 1);
+    nk_label_colored(&a->nk, title, NK_TEXT_LEFT, quiet());
+    font(a, a->body);
 }
 static struct nk_color ink_color(int ink) {
-    return ink==0?rgb(43,69,100):ink==1?rgb(54,52,48):rgb(164,112,39);
+    return ink == 0 ? rgb(43, 69, 100) : ink == 1 ? rgb(54, 52, 48) : rgb(164, 112, 39);
 }
 static void sample(Studio *a) {
-    struct nk_context *n=&a->nk;struct nk_rect r;
-    nk_layout_row_dynamic(n,52,1);nk_widget(&r,n);
-    struct nk_command_buffer *c=nk_window_get_canvas(n);
-    nk_fill_rect(c,r,4,rgb(239,235,220));
-    struct nk_color ink=ink_color((int)a->sheet.settings.ink);
-    float weight=(float)a->sheet.settings.v[LC_TIP]*1.8f+1;
-    float x=r.x+13,y=r.y+31,w=r.w-27;
-    for(int i=0;i<4;i++){
-        float f=i/4.f;
-        nk_stroke_curve(c,x+f*w,y,x+(f+.17f)*w,y-49,x+(f+.13f)*w,y+22,x+(f+.24f)*w,y-2,weight,ink);
+    struct nk_context *n = &a->nk;
+    struct nk_rect r;
+    nk_layout_row_dynamic(n, 52, 1);
+    nk_widget(&r, n);
+    struct nk_command_buffer *c = nk_window_get_canvas(n);
+    nk_fill_rect(c, r, 4, rgb(239, 235, 220));
+    struct nk_color ink = ink_color((int)a->sheet.settings.ink);
+    float weight = (float)a->sheet.settings.v[LC_TIP] * 1.8f + 1;
+    float x = r.x + 13, y = r.y + 31, w = r.w - 27;
+    for (int i = 0; i < 4; i++) {
+        float f = i / 4.f;
+        nk_stroke_curve(c, x + f * w, y, x + (f + .17f) * w, y - 49, x + (f + .13f) * w, y + 22,
+                        x + (f + .24f) * w, y - 2, weight, ink);
     }
-    nk_stroke_line(c,x+12,y+7,x+w-5,y+4,weight*.55f,ink);
+    nk_stroke_line(c, x + 12, y + 7, x + w - 5, y + 4, weight * .55f, ink);
 }
-static void choices(Studio *a,int g,const char *title) {
-    section(a,title);int count=a->pack->count[g],cols=g==LC_INK&&count==3?3:2;
-    nk_layout_row_dynamic(&a->nk,32,cols);
-    for(int i=0;i<count;i++){
-        const LcPreset *p=&a->pack->presets[g][i];
-        bool active=!strcmp(p->id,a->sheet.settings.ids[g]);
-        const char *label=p->label;
-        if(!strcmp(a->pack->id,"studio")&&g==LC_INK){const char *short_name[]={"Midnight","Carbon","Gold"};label=short_name[i];}
-        if(button(a,label,active,false))lc_select(a,g,i);
+static void choices(Studio *a, int g, const char *title) {
+    section(a, title);
+    int count = a->pack->count[g], cols = g == LC_INK && count == 3 ? 3 : 2;
+    nk_layout_row_dynamic(&a->nk, 32, cols);
+    for (int i = 0; i < count; i++) {
+        const LcPreset *p = &a->pack->presets[g][i];
+        bool active = !strcmp(p->id, a->sheet.settings.ids[g]);
+        const char *label = p->label;
+        if (!strcmp(a->pack->id, "studio") && g == LC_INK) {
+            const char *short_name[] = {"Midnight", "Carbon", "Gold"};
+            label = short_name[i];
+        }
+        if (button(a, label, active, false))
+            lc_select(a, g, i);
     }
 }
-static const char *group_names[]={"Nib & feed","Ink","Paper & support","Room & light"};
+static const char *group_names[] = {"Nib & feed", "Ink", "Paper & support", "Room & light"};
 static void inspector(Studio *a) {
-    struct nk_context *n=&a->nk;
-    section(a,"PHYSICAL SETTINGS");
-    nk_layout_row_dynamic(n,32,2);
-    for(int i=0;i<4;i++)if(button(a,group_names[i],a->group==i,false)){
-        a->group=i;a->param=-1;a->number_for=-1;
+    struct nk_context *n = &a->nk;
+    section(a, "PHYSICAL SETTINGS");
+    nk_layout_row_dynamic(n, 32, 2);
+    for (int i = 0; i < 4; i++)
+        if (button(a, group_names[i], a->group == i, false)) {
+            a->group = i;
+            a->param = -1;
+            a->number_for = -1;
+        }
+    if (a->param < 0 || (int)lc_parameters[a->param].group != a->group) {
+        a->param = 0;
+        while ((int)lc_parameters[a->param].group != a->group)
+            a->param++;
     }
-    if(a->param<0||(int)lc_parameters[a->param].group!=a->group){
-        a->param=0;while((int)lc_parameters[a->param].group!=a->group)a->param++;
+    int k = a->param;
+    const LcParameter *p = &lc_parameters[k];
+    nk_layout_row_begin(n, NK_STATIC, 30, 3);
+    float width = nk_window_get_content_region(n).w;
+    nk_layout_row_push(n, 30);
+    bool prev = button(a, "<", false, false);
+    nk_layout_row_push(n, SDL_max(48, width - 75));
+    nk_label(n, p->label, NK_TEXT_CENTERED);
+    nk_layout_row_push(n, 30);
+    bool next = button(a, ">", false, false);
+    nk_layout_row_end(n);
+    if (prev || next) {
+        do {
+            k = (k + (next ? 1 : LC_PARAMS - 1)) % LC_PARAMS;
+        } while ((int)lc_parameters[k].group != a->group);
+        a->param = k;
+        p = &lc_parameters[k];
     }
-    int k=a->param;const LcParameter *p=&lc_parameters[k];
-    nk_layout_row_begin(n,NK_STATIC,30,3);
-    float width=nk_window_get_content_region(n).w;
-    nk_layout_row_push(n,30);bool prev=button(a,"<",false,false);
-    nk_layout_row_push(n,SDL_max(48,width-75));nk_label(n,p->label,NK_TEXT_CENTERED);
-    nk_layout_row_push(n,30);bool next=button(a,">",false,false);nk_layout_row_end(n);
-    if(prev||next){do{k=(k+(next?1:LC_PARAMS-1))%LC_PARAMS;}while((int)lc_parameters[k].group!=a->group);a->param=k;p=&lc_parameters[k];}
-    double value=a->sheet.settings.v[k];float f=(float)value;
-    nk_layout_row_dynamic(n,23,1);
-    if(nk_slider_float(n,(float)p->low,&f,(float)p->high,(float)((p->high-p->low)/200))){
-        lc_edit(a,k,f);value=f;a->number_for=-1;
+    double value = a->sheet.settings.v[k];
+    float f = (float)value;
+    nk_layout_row_dynamic(n, 23, 1);
+    if (nk_slider_float(n, (float)p->low, &f, (float)p->high, (float)((p->high - p->low) / 200))) {
+        lc_edit(a, k, f);
+        value = f;
+        a->number_for = -1;
     }
-    if(a->number_for!=k){snprintf(a->number,sizeof a->number,"%.5g",value);a->number_for=k;}
-    nk_layout_row_dynamic(n,32,2);
-    nk_flags edited=nk_edit_string_zero_terminated(n,NK_EDIT_FIELD|NK_EDIT_SIG_ENTER,a->number,sizeof a->number,nk_filter_float);
-    char apply[80];snprintf(apply,sizeof apply,"Apply   %s",p->unit);
-    if(button(a,apply,false,false)||(edited&NK_EDIT_COMMITED)){
-        char *end=NULL;double v=strtod(a->number,&end);
-        if(end!=a->number&&!*end)lc_edit(a,k,v);else SDL_strlcpy(a->status,"Enter a numeric value.",sizeof a->status);
-        a->number_for=-1;
+    if (a->number_for != k) {
+        snprintf(a->number, sizeof a->number, "%.5g", value);
+        a->number_for = k;
     }
-    LcSettings reference=a->sheet.settings;
-    if(a->group<3)lc_choose(a->pack,&reference,a->group,lc_find_preset(a->pack,a->group,reference.ids[a->group]));
-    else reference.v[k]=p->initial;
-    char range[110];snprintf(range,sizeof range,"%.3g to %.4g %s   /   Default %.4g",p->low,p->high,p->unit,reference.v[k]);
-    font(a,a->small);nk_layout_row_dynamic(n,19,1);nk_label_colored(n,range,NK_TEXT_LEFT,quiet());
-    nk_label_colored(n,value!=reference.v[k]?"Artist edit of the selected preset":p->source,NK_TEXT_LEFT,quiet());
-    font(a,a->body);nk_layout_row_dynamic(n,31,2);
-    if(button(a,"Reset group",false,false))lc_action(a,"reset");
-    if(button(a,"Compare strokes",false,false))lc_action(a,"compare");
-    if(a->group==LC_ROOM){nk_layout_row_dynamic(n,32,1);if(button(a,a->move_cap?"Finish placing cap":"Move pen cap",false,false))lc_action(a,"cap");}
-    section(a,"PERSONAL PRESET");
-    nk_layout_row_dynamic(n,32,1);nk_edit_string_zero_terminated(n,NK_EDIT_FIELD,a->preset_name,sizeof a->preset_name,nk_filter_default);
-    nk_layout_row_dynamic(n,32,2);
-    if(button(a,"Save copy",false,false))lc_action(a,"copy");
-    if(button(a,"Load copy",false,false))lc_action(a,"personal");
+    nk_layout_row_dynamic(n, 32, 2);
+    nk_flags edited = 0;
+#ifdef __EMSCRIPTEN__
+    if (a->mobile) {
+        if (button(a, a->number, false, false))
+            lc_soft_editor(a, k);
+    } else
+#endif
+        edited = nk_edit_string_zero_terminated(n, NK_EDIT_FIELD | NK_EDIT_SIG_ENTER, a->number,
+                                                sizeof a->number, nk_filter_float);
+    char apply[80];
+    snprintf(apply, sizeof apply, "Apply   %s", p->unit);
+    if (button(a, apply, false, false) || (edited & NK_EDIT_COMMITED)) {
+        char *end = NULL;
+        double v = strtod(a->number, &end);
+        if (end != a->number && !*end)
+            lc_edit(a, k, v);
+        else
+            SDL_strlcpy(a->status, "Enter a numeric value.", sizeof a->status);
+        a->number_for = -1;
+    }
+    LcSettings reference = a->sheet.settings;
+    if (a->group < 3)
+        lc_choose(a->pack, &reference, a->group,
+                  lc_find_preset(a->pack, a->group, reference.ids[a->group]));
+    else
+        reference.v[k] = p->initial;
+    char range[110];
+    snprintf(range, sizeof range, "%.3g to %.4g %s   /   Default %.4g", p->low, p->high, p->unit,
+             reference.v[k]);
+    font(a, a->small);
+    nk_layout_row_dynamic(n, 19, 1);
+    nk_label_colored(n, range, NK_TEXT_LEFT, quiet());
+    nk_label_colored(n, value != reference.v[k] ? "Artist edit of the selected preset" : p->source,
+                     NK_TEXT_LEFT, quiet());
+    font(a, a->body);
+    nk_layout_row_dynamic(n, 31, 2);
+    if (button(a, "Reset group", false, false))
+        lc_action(a, "reset");
+    if (button(a, "Compare strokes", false, false))
+        lc_action(a, "compare");
+    if (a->group == LC_ROOM) {
+        nk_layout_row_dynamic(n, 32, 1);
+        if (button(a, a->move_cap ? "Finish placing cap" : "Move pen cap", false, false))
+            lc_action(a, "cap");
+    }
+    section(a, "PERSONAL PRESET");
+    nk_layout_row_dynamic(n, 32, 1);
+#ifdef __EMSCRIPTEN__
+    if (a->mobile) {
+        if (button(a, a->preset_name, false, false))
+            lc_soft_editor(a, -1);
+    } else
+#endif
+        nk_edit_string_zero_terminated(n, NK_EDIT_FIELD, a->preset_name, sizeof a->preset_name,
+                                       nk_filter_default);
+    nk_layout_row_dynamic(n, 32, 2);
+    if (button(a, "Save copy", false, false))
+        lc_action(a, "copy");
+    if (button(a, "Load copy", false, false))
+        lc_action(a, "personal");
 }
 static void tools_panel(Studio *a) {
-    struct nk_context *n=&a->nk;float w=a->mobile?(float)SDL_min(a->w,348):a->w-a->board.w;
-    n->style.window.padding=nk_vec2(16,12);
-    panel(a,"tools",nk_rect(a->w-w,60,w,(float)a->h-90),paper(),0);
-    font(a,a->title);nk_layout_row_dynamic(n,42,1);nk_label(n,"Writing kit",NK_TEXT_LEFT);font(a,a->body);
-    sample(a);choices(a,0,"NIB");choices(a,1,"INK");choices(a,2,"PAPER");
-    section(a,"PEN RESERVOIR");double volume=a->sheet.ledger.cartridge+a->sheet.ledger.feed;
-    char amount[64];snprintf(amount,sizeof amount,"%.1f / %.0f uL",volume,a->sheet.settings.v[LC_CARTRIDGE]);
-    nk_layout_row_dynamic(n,29,2);nk_label(n,amount,NK_TEXT_LEFT);if(button(a,"Refill",false,false))lc_action(a,"refill");
-    nk_layout_row_dynamic(n,35,1);
-    if(button(a,a->advanced?"Advanced settings  -":"Advanced settings  +",a->advanced,false))a->advanced=!a->advanced;
-    if(a->advanced)inspector(a);
-    nk_end(n);n->style.window.padding=nk_vec2(0,0);
+    struct nk_context *n = &a->nk;
+    float w = a->mobile ? (float)SDL_min(a->w, 348) : a->w - a->board.w;
+    n->style.window.padding = nk_vec2(16, 12);
+    panel(a, "tools", nk_rect(a->w - w, 60, w, (float)a->h - 90), paper(), 0);
+    font(a, a->title);
+    nk_layout_row_dynamic(n, 42, 1);
+    nk_label(n, "Writing kit", NK_TEXT_LEFT);
+    font(a, a->body);
+    sample(a);
+    choices(a, 0, "NIB");
+    choices(a, 1, "INK");
+    choices(a, 2, "PAPER");
+    section(a, "PEN RESERVOIR");
+    double volume = a->sheet.ledger.cartridge + a->sheet.ledger.feed;
+    char amount[64];
+    snprintf(amount, sizeof amount, "%.1f / %.0f uL", volume, a->sheet.settings.v[LC_CARTRIDGE]);
+    nk_layout_row_dynamic(n, 29, 2);
+    nk_label(n, amount, NK_TEXT_LEFT);
+    if (button(a, "Refill", false, false))
+        lc_action(a, "refill");
+    nk_layout_row_dynamic(n, 35, 1);
+    if (button(a, a->advanced ? "Advanced settings  -" : "Advanced settings  +", a->advanced, false))
+        a->advanced = !a->advanced;
+    if (a->advanced)
+        inspector(a);
+    nk_end(n);
+    n->style.window.padding = nk_vec2(0, 0);
 }
-static void files(Studio *a){
-    struct nk_context *n=&a->nk;float w=SDL_min(a->w,296);
-    n->style.window.padding=nk_vec2(16,12);
-    panel(a,"files",nk_rect(a->w-w,60,w,(float)SDL_min(505,a->h-90)),paper(),0);
-    font(a,a->title);nk_layout_row_dynamic(n,40,1);nk_label(n,"Sheet",NK_TEXT_LEFT);font(a,a->body);
-    const char *actions[]={"save","reopen","undo","redo","pause","fit","advance"};
-    const char *labels[]={"Save in studio","Reopen saved","Undo","Redo",a->sheet.paused?"Resume drying":"Pause drying","Fit sheet","Advance 1 s"};
-    nk_layout_row_dynamic(n,34,2);for(int i=0;i<7;i++)if(button(a,labels[i],false,false)){lc_action(a,actions[i]);a->menu=false;}
-    section(a,"PROJECT FILE");nk_layout_row_dynamic(n,32,2);
-    if(button(a,"Open sheet",false,false)){a->menu=0;lc_dialog(a,LC_PROJECT,false);}
-    if(button(a,"Export sheet",false,false)){a->menu=0;lc_dialog(a,LC_PROJECT,true);}
-    section(a,"PNG EXPORT");nk_layout_row_dynamic(n,32,2);
-    if(button(a,"Artwork",false,false)){a->menu=0;lc_dialog(a,LC_ART,true);}
-    if(button(a,"Lit studio",false,false)){a->menu=0;lc_dialog(a,LC_SCENE,true);}
-    section(a,"PRESETS & CONTENT");nk_layout_row_dynamic(n,32,2);
-    if(button(a,"Import preset",false,false)){a->menu=0;lc_dialog(a,LC_PRESET,false);}
-    if(button(a,"Export preset",false,false)){a->menu=0;lc_dialog(a,LC_PRESET,true);}
-    nk_layout_row_dynamic(n,32,1);if(button(a,"Open Lua pack",false,false)){a->menu=0;lc_dialog(a,LC_PACK,false);}
-    nk_end(n);n->style.window.padding=nk_vec2(0,0);
+static void files(Studio *a) {
+    struct nk_context *n = &a->nk;
+    float w = SDL_min(a->w, 296);
+    n->style.window.padding = nk_vec2(16, 12);
+    panel(a, "files", nk_rect(a->w - w, 60, w, (float)SDL_min(505, a->h - 90)), paper(), 0);
+    font(a, a->title);
+    nk_layout_row_dynamic(n, 40, 1);
+    nk_label(n, "Sheet", NK_TEXT_LEFT);
+    font(a, a->body);
+    const char *actions[] = {"save", "reopen", "undo", "redo", "pause", "fit", "advance"};
+    const char *labels[] = {"Save in studio",
+                            "Reopen saved",
+                            "Undo",
+                            "Redo",
+                            a->sheet.paused ? "Resume drying" : "Pause drying",
+                            "Fit sheet",
+                            "Advance 1 s"};
+    nk_layout_row_dynamic(n, 34, 2);
+    for (int i = 0; i < 7; i++)
+        if (button(a, labels[i], false, false)) {
+            lc_action(a, actions[i]);
+            a->menu = false;
+        }
+    section(a, "PROJECT FILE");
+    nk_layout_row_dynamic(n, 32, 2);
+    if (button(a, "Open sheet", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_PROJECT, false);
+    }
+    if (button(a, "Export sheet", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_PROJECT, true);
+    }
+    section(a, "PNG EXPORT");
+    nk_layout_row_dynamic(n, 32, 2);
+    if (button(a, "Artwork", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_ART, true);
+    }
+    if (button(a, "Lit studio", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_SCENE, true);
+    }
+    section(a, "PRESETS & CONTENT");
+    nk_layout_row_dynamic(n, 32, 2);
+    if (button(a, "Import preset", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_PRESET, false);
+    }
+    if (button(a, "Export preset", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_PRESET, true);
+    }
+    nk_layout_row_dynamic(n, 32, 1);
+    if (button(a, "Open Lua pack", false, false)) {
+        a->menu = 0;
+        lc_dialog(a, LC_PACK, false);
+    }
+    nk_end(n);
+    n->style.window.padding = nk_vec2(0, 0);
 }
 void lc_ui(Studio *a) {
-    #ifdef LC_TEST_DRIVER
-    a->control_count=0;
+#ifdef LC_TEST_DRIVER
+    a->control_count = 0;
 #endif
-    struct nk_context *n=&a->nk;theme(a);Box b=a->board;
-    panel(a,"board",nk_rect(b.x,b.y,b.w,b.h),rgb(189,182,168),NK_WINDOW_NO_SCROLLBAR|NK_WINDOW_BACKGROUND);
-    struct nk_image image=nk_image_id(lc_sheet_texture(a));
-    nk_draw_image(nk_window_get_canvas(n),nk_rect(b.x,b.y,b.w,b.h),&image,rgb(255,255,255));nk_end(n);
-    header(a);if((!a->mobile||a->drawer)&&!a->menu)tools_panel(a);if(a->menu)files(a);
-    panel(a,"status",nk_rect(0,(float)a->h-30,(float)a->w,30),rgb(230,231,218),NK_WINDOW_NO_SCROLLBAR);
-    font(a,a->small);nk_layout_space_begin(n,NK_STATIC,30,2);
-    pos(n,12,2,(float)a->w*.65f,23);nk_label_colored(n,a->status,NK_TEXT_LEFT,forest());
-    char s[120];snprintf(s,sizeof s,"%s   /   %.0f%%",a->sheet.paused?"Drying paused":"Writing paper",a->zoom*100);
-    pos(n,a->w*.56f,2,a->w*.44f-12,23);nk_label_colored(n,s,NK_TEXT_RIGHT,quiet());
-    nk_layout_space_end(n);nk_end(n);font(a,a->body);
+    struct nk_context *n = &a->nk;
+    theme(a);
+    Box b = a->board;
+    panel(a, "board", nk_rect(b.x, b.y, b.w, b.h), rgb(189, 182, 168),
+          NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND);
+    struct nk_image image = nk_image_id(lc_sheet_texture(a));
+    nk_draw_image(nk_window_get_canvas(n), nk_rect(b.x, b.y, b.w, b.h), &image, rgb(255, 255, 255));
+    nk_end(n);
+    header(a);
+    if ((!a->mobile || a->drawer) && !a->menu)
+        tools_panel(a);
+    if (a->menu)
+        files(a);
+    panel(a, "status", nk_rect(0, (float)a->h - 30, (float)a->w, 30), rgb(230, 231, 218),
+          NK_WINDOW_NO_SCROLLBAR);
+    font(a, a->small);
+    nk_layout_space_begin(n, NK_STATIC, 30, 2);
+    pos(n, 12, 2, (float)a->w * .65f, 23);
+    nk_label_colored(n, a->status, NK_TEXT_LEFT, forest());
+    char s[120];
+    snprintf(s, sizeof s, "%s   /   %.0f%%", a->sheet.paused ? "Drying paused" : "Writing paper",
+             a->zoom * 100);
+    pos(n, a->w * .56f, 2, a->w * .44f - 12, 23);
+    nk_label_colored(n, s, NK_TEXT_RIGHT, quiet());
+    nk_layout_space_end(n);
+    nk_end(n);
+    font(a, a->body);
 }

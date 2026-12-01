@@ -55,7 +55,7 @@ jobs:
           if test "$RUNNER_OS" = Linux; then
             xvfb-run -a ctest --test-dir "build/$CONFIG" -R unit -V | tee test-results/native/unit.txt
             gcovr --root . --filter '(.*/)?(engine|app)/' --html-details test-results/native/coverage.html --json-summary test-results/native/unit-coverage.json --print-summary --fail-under-line 95 "build/$CONFIG"
-            xvfb-run -a ctest --test-dir "build/$CONFIG" -R native-game --output-on-failure
+            xvfb-run -a ctest --test-dir "build/$CONFIG" -R 'native-game|physical-reference' --output-on-failure
             xvfb-run -a "build/$CONFIG/bundle/lc_app_test" --benchmark | tee test-results/native/frame-time.txt
           else
             ctest --test-dir "build/$CONFIG" -V | tee test-results/native/unit-and-game.txt
@@ -66,6 +66,7 @@ jobs:
           name: tests-${{ matrix.os }}
           path: |
             test-results/native
+            build/*/reference-results.csv
             build/*/Testing/Temporary/LastTest.log
       - name: Prepare relocatable package
         shell: bash
