@@ -59,22 +59,18 @@ jobs:
           else
             ctest --test-dir "build/$CONFIG" -V | tee test-results/native/unit-and-game.txt
           fi
-      - name: Install Windows coverage tools
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gcovr
       - name: Windows-specific C unit coverage
         if: runner.os == 'Windows'
-        shell: msys2 {0}
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/windows-coverage
-          gcc -std=c17 -O0 -g --coverage -Iengine -c engine/document.c -o build/windows-coverage/document.o
-          gcc -std=c17 -Iengine tests/windows_file.c engine/sheet.c build/windows-coverage/document.o -lgcov -lm -o build/windows-files.exe
+          cc_dir="$(dirname "$(command -v gcc)")"
+          "$cc_dir/gcc" --version
+          "$cc_dir/gcc" -std=c17 -O0 -g --coverage -Iengine -c engine/document.c -o build/windows-coverage/document.o
+          "$cc_dir/gcc" -std=c17 -Iengine tests/windows_file.c engine/sheet.c build/windows-coverage/document.o -lgcov -lm -o build/windows-files.exe
           ./build/windows-files.exe build/windows-coverage/sample.lcw
-          gcovr --root . --filter '(.*/)?engine/document[.]c' --lcov test-results/native/windows.info --print-summary build/windows-coverage
+          python -m gcovr --root . --gcov-executable "$(cygpath -m "$cc_dir/gcov.exe")" --filter '(.*/)?engine/document[.]c' --lcov test-results/native/windows.info --print-summary build/windows-coverage
       - if: always()
         uses: actions/upload-artifact@v4
         with:
