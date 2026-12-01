@@ -100,20 +100,36 @@ def desktop(browser):
         project=args.output/"returned.lcw"
         downloaded.value.save_as(project)
         subprocess.run([transfer,"verify",project],check=True)
-    # A local user pack changes the nib and texture and survives a reload.
+    # A fourth local ink, modified nib and paper grain survive a reload.
     local=args.output/"field.lua"
     source=Path(__file__).resolve().parents[1]/"scripts/studio.lua"
     pack=source.read_text().replace('id = "studio"','id = "field"').replace("tip=0.48","tip=0.61")
     pack=pack.replace('id="vellum"', 'tile={'+','.join(['156']*64)+'}, id="vellum"')
+    pack = pack.replace("return {", "local pack = {", 1)
+    pack += '\npack.inks[4] = {id="umber", name="Umber dye", color=1, values={stain=0.15}}\nreturn pack\n'
     local.write_text(pack)
     menu(page)
     select_file(page,(1010,475),local)
     wait_metric(page,11,"==",.61)
+    click(page,1085,352)
+    wait_metric(page,16,"==",1)
     page.keyboard.press("Control+s")
     page.wait_for_timeout(600)
     page.reload()
     page.wait_for_function("() => document.getElementById('boot').hidden")
     wait_metric(page,11,"==",.61)
+    wait_metric(page,16,"==",1)
+    assert page.evaluate("new TextDecoder().decode(Module.FS.readFile('/user/current.lcw')).includes('umber')")
+    # Writing before a resize used to leave the compact header unable to receive clicks.
+    stroke(page)
+    page.set_viewport_size({"width":420,"height":780})
+    wait_metric(page,5,"==",1)
+    click(page,378,30)
+    wait_metric(page,13,"==",1)
+    click(page,378,30)
+    wait_metric(page,13,"==",0)
+    page.set_viewport_size({"width":1160,"height":780})
+    wait_metric(page,5,"==",0)
     for x,name in [(930,"clean"),(1080,"lit")]:
         menu(page)
         with page.expect_download() as item: click(page,x,377)

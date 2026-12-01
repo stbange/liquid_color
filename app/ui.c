@@ -389,7 +389,7 @@ void lc_ui(Studio *a) {
     theme(a);
     Box b = a->board;
     panel(a, "board", nk_rect(b.x, b.y, b.w, b.h), rgb(189, 182, 168),
-          NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND);
+          NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT);
     struct nk_image image = nk_image_id(lc_sheet_texture(a));
     nk_draw_image(nk_window_get_canvas(n), nk_rect(b.x, b.y, b.w, b.h), &image, rgb(255, 255, 255));
     nk_end(n);
@@ -399,7 +399,7 @@ void lc_ui(Studio *a) {
     if (a->menu)
         files(a);
     panel(a, "status", nk_rect(0, (float)a->h - 30, (float)a->w, 30), rgb(230, 231, 218),
-          NK_WINDOW_NO_SCROLLBAR);
+          NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT);
     font(a, a->small);
     nk_layout_space_begin(n, NK_STATIC, 30, 2);
     pos(n, 12, 2, (float)a->w * .65f, 23);
