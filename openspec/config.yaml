@@ -1,0 +1,7 @@
+schema: spec-driven
+context: |
+  Liquid Color is a physically based painting studio. The first release is fountain-pen ink on writing paper.
+  Windows, Linux, macOS and Emscripten share the C engine, SDL3, OpenGL and external Lua content.
+  Model one physical sheet. Pause the wet state while closed. Keep advanced parameters collapsed on first use.
+  Use published measurements for calibration and state the limits of each comparison.
+  Work on main. Unit tests must cover at least 95% of first-party executable lines. Also exercise the actual application through automated painting sessions.
