@@ -154,9 +154,13 @@ static void choices(Studio *a, int g, const char *title) {
         const LcPreset *p = &a->pack->presets[g][i];
         bool active = !strcmp(p->id, a->sheet.settings.ids[g]);
         const char *label = p->label;
-        if (!strcmp(a->pack->id, "studio") && g == LC_INK) {
-            const char *short_name[] = {"Midnight", "Carbon", "Gold"};
-            label = short_name[i];
+        if (g == LC_INK && cols == 3) {
+            if (!strcmp(label, "Midnight blue"))
+                label = "Midnight";
+            else if (!strcmp(label, "Carbon black"))
+                label = "Carbon";
+            else if (!strcmp(label, "Antique gold"))
+                label = "Gold";
         }
         if (button(a, label, active, false))
             lc_select(a, g, i);

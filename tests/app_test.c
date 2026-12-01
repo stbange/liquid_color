@@ -191,6 +191,16 @@ static int components(Studio *a) {
     lc_free_bytes(&at30);
     lc_free_bytes(&at60);
     lc_history_clear(&a->history);
+    LcPreset *extra = &a->builtin->presets[LC_INK][3];
+    *extra = a->builtin->presets[LC_INK][0];
+    strcpy(extra->id, "umber");
+    strcpy(extra->label, "Umber dye");
+    a->builtin->count[LC_INK] = 4;
+    draw(a);
+    REQUIRE(click(a, "Umber dye"));
+    REQUIRE(!strcmp(a->sheet.settings.ids[LC_INK], "umber"));
+    a->builtin->count[LC_INK] = 3;
+    lc_select(a, LC_INK, 0);
     a->output = 320;
     char p[1280], source[1280];
     snprintf(p, sizeof p, "%sbad", a->user);
