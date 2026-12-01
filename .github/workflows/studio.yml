@@ -1,0 +1,144 @@
+name: Build, test and publish the ink studio
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: liquid-color-main
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cmake==3.31.6 ninja==1.11.1.4 gcovr==8.3
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: runner.os == 'Windows'
+        uses: ssciwr/setup-mesa-dist-win@v3
+        with:
+          version: '26.0.3'
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dev libegl1-mesa-dev libxi-dev libxext-dev libxrandr-dev libxss-dev libxfixes-dev libxtst-dev libxcursor-dev libxkbcommon-dev libdrm-dev libgbm-dev libasound2-dev
+      - if: runner.os == 'Linux'
+        run: cmake --preset coverage -DSDL_WAYLAND=OFF
+      - if: runner.os != 'Linux'
+        run: cmake --preset native
+      - name: Compile
+        shell: bash
+        run: |
+          config=native
+          if test "$RUNNER_OS" = Linux; then config=coverage; fi
+          echo "CONFIG=$config" >> "$GITHUB_ENV"
+          cmake --build "build/$config" --parallel 5
+      - name: Unit gates and native painting replay
+        shell: bash
+        env:
+          SDL_AUDIO_DRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p test-results/native build/test-user
+          export LC_TEST_STORAGE="$PWD/build/test-user/"
+          if test "$RUNNER_OS" = Linux; then
+            xvfb-run -a ctest --test-dir "build/$CONFIG" -R unit -V | tee test-results/native/unit.txt
+            gcovr --root . --filter '(.*/)?(engine|app)/' --html-details test-results/native/coverage.html --json-summary test-results/native/unit-coverage.json --print-summary --fail-under-line 95 "build/$CONFIG"
+            xvfb-run -a ctest --test-dir "build/$CONFIG" -R native-game --output-on-failure
+            xvfb-run -a "build/$CONFIG/bundle/lc_app_test" --benchmark | tee test-results/native/frame-time.txt
+          else
+            ctest --test-dir "build/$CONFIG" -V | tee test-results/native/unit-and-game.txt
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.os }}
+          path: |
+            test-results/native
+            build/*/Testing/Temporary/LastTest.log
+      - name: Prepare relocatable package
+        shell: bash
+        run: |
+          if test "$RUNNER_OS" = Linux; then
+            cmake --preset native -DSDL_WAYLAND=OFF -DBUILD_TESTING=OFF
+            cmake --build build/native --target liquid_color --parallel 5
+          fi
+          python cmake/package.py build/native/bundle "liquid-color-$RUNNER_OS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liquid-color-${{ matrix.os }}
+          path: liquid-color-*.zip
+
+  web:
+    name: WebGL studio and publishing artifact
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install cmake==3.31.6 ninja==1.11.1.4 playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          npx --yes --package @fission-ai/openspec@2.2.0 openspec validate --all --strict
+          node --experimental-test-coverage --test-coverage-include='web/*.js' --test-coverage-lines=95 --test tests/bridge.test.cjs
+        env:
+          OPENSPEC_TELEMETRY: '0'
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '4.0.15'
+      - run: cmake --preset web
+      - run: cmake --build --preset web --parallel 5
+      - name: Browser writing, touch, file transfer and export
+        run: |
+          cc -std=c17 -O2 -Iengine tests/transfer.c engine/sheet.c engine/document.c -lm -o build/lc_transfer
+          mkdir -p build/site
+          ln -s "$PWD/build/web/bundle" build/site/liquid_color
+          python -m http.server 8215 --bind 127.0.0.1 --directory build/site >build/http.log 2>&1 &
+          python tests/browser_game.py http://127.0.0.1:8215/liquid_color/ --transfer build/lc_transfer
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-session
+          path: test-results/browser
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web/bundle
+
+  publish:
+    needs: [native, web]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy tested artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Follow README link and make a real stroke
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/browser_game.py https://stbange.github.io/liquid_color/ --public

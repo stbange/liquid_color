@@ -1,0 +1,157 @@
+"""Exercise the shipped canvas, native transfer format, file chooser, and durable browser storage."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+from playwright.sync_api import sync_playwright
+
+parser = argparse.ArgumentParser()
+parser.add_argument("url")
+parser.add_argument("--transfer", type=Path)
+parser.add_argument("--output", type=Path, default=Path("test-results/browser"))
+parser.add_argument("--public", action="store_true")
+args = parser.parse_args()
+args.output.mkdir(parents=True, exist_ok=True)
+
+def metric(page, i):
+    return page.evaluate("(i) => Module._lc_browser_metric(i)", i)
+
+def wait_metric(page, i, op, value):
+    page.wait_for_function("() => Module._lc_browser_metric(%d) %s %s" % (i, op, value),timeout=15000)
+
+def frames(page):
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+
+def click(page, x, y):
+    page.mouse.move(x, y)
+    frames(page)
+    page.mouse.down()
+    frames(page)
+    page.mouse.up()
+    frames(page)
+
+def stroke(page, start=.28):
+    x,y,w,h=[metric(page,i) for i in [7,8,9,10]]
+    page.mouse.move(x+w*start,y+h*.47)
+    page.mouse.down()
+    for i in range(1,11):
+        page.mouse.move(x+w*(start+i*.016),y+h*(.47+.001*i*i))
+        page.wait_for_timeout(20)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+
+def opened(page):
+    page.goto(args.url,wait_until="domcontentloaded")
+    page.wait_for_function("() => window.Module && typeof Module._lc_browser_metric === 'function' && document.getElementById('boot').hidden",timeout=60000)
+
+def menu(page):
+    click(page,1119,30)
+    wait_metric(page,14,"==",1)
+
+def select_file(page, position, path):
+    with page.expect_file_chooser(timeout=8000) as info:
+        click(page,*position)
+    info.value.set_files(path)
+    page.wait_for_timeout(180)
+
+def desktop(browser):
+    context=browser.new_context(viewport={"width":1160,"height":780},accept_downloads=True)
+    page=context.new_page()
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    opened(page)
+    frames(page)
+    assert metric(page,5)==0 and metric(page,6)==0
+    before=metric(page,2)
+    stroke(page)
+    wait_metric(page,3,">=",1)
+    assert metric(page,2)>before
+    page.screenshot(path=args.output/"writing.png")
+    if args.public:
+        assert not errors, errors
+        context.close()
+        return
+    page.keyboard.press("Control+z")
+    wait_metric(page,3,"==",0)
+    page.keyboard.press("Control+y")
+    wait_metric(page,3,"==",1)
+    click(page,957,254)
+    wait_metric(page,11,"==",1.1)
+    click(page,997,475)
+    wait_metric(page,6,"==",1)
+    page.keyboard.press("Control+s")
+    page.wait_for_timeout(450)
+    written=metric(page,2)
+    page.reload()
+    page.wait_for_function("() => document.getElementById('boot').hidden")
+    assert abs(metric(page,2)-written)<1e-8 and metric(page,11)==1.1
+    if args.transfer:
+        transfer=args.transfer.resolve()
+        project=args.output/"native.lcw"
+        subprocess.run([transfer,"write",project],check=True)
+        menu(page)
+        select_file(page,(940,314),project)
+        wait_metric(page,11,"==",.72)
+        assert metric(page,1)==73 and metric(page,12)==1
+        stroke(page,.55)
+        menu(page)
+        with page.expect_download() as downloaded: click(page,1075,314)
+        project=args.output/"returned.lcw"
+        downloaded.value.save_as(project)
+        subprocess.run([transfer,"verify",project],check=True)
+    # A local user pack changes the nib and texture and survives a reload.
+    local=args.output/"field.lua"
+    source=Path(__file__).resolve().parents[1]/"scripts/studio.lua"
+    pack=source.read_text().replace('id = "studio"','id = "field"').replace("tip=0.48","tip=0.61")
+    pack=pack.replace('id="vellum"', 'tile={'+','.join(['156']*64)+'}, id="vellum"')
+    local.write_text(pack)
+    menu(page)
+    select_file(page,(1010,475),local)
+    wait_metric(page,11,"==",.61)
+    page.keyboard.press("Control+s")
+    page.wait_for_timeout(600)
+    page.reload()
+    page.wait_for_function("() => document.getElementById('boot').hidden")
+    wait_metric(page,11,"==",.61)
+    for x,name in [(930,"clean"),(1080,"lit")]:
+        menu(page)
+        with page.expect_download() as item: click(page,x,377)
+        dest=args.output/(name+".png");item.value.save_as(dest)
+        raw=dest.read_bytes()
+        assert raw[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(raw[16:20],'big')==2048
+    assert (args.output/"clean.png").read_bytes()!=(args.output/"lit.png").read_bytes()
+    assert not errors, errors
+    context.close()
+
+def touchscreen(browser):
+    context=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,device_scale_factor=2)
+    page=context.new_page();opened(page)
+    assert metric(page,5)==1 and metric(page,17)==1024
+    cdp=context.new_cdp_session(page)
+    def touch(kind,points):
+        cdp.send("Input.dispatchTouchEvent",{"type":kind,"touchPoints":[{"x":x,"y":y,"id":n} for n,x,y in points]})
+        frames(page)
+    touch("touchStart",[(0,100,390)])
+    touch("touchMove",[(0,140,399)])
+    touch("touchEnd",[])
+    assert metric(page,3)==1 and metric(page,2)>0
+    mass=metric(page,2)
+    touch("touchStart",[(1,110,400)])
+    touch("touchStart",[(1,110,400),(2,195,400)])
+    touch("touchMove",[(1,90,405),(2,245,405)])
+    touch("touchEnd",[])
+    assert metric(page,4)>1.2 and abs(metric(page,2)-mass)<1e-8
+    touch("touchStart",[(3,350,28)]);touch("touchEnd",[])
+    wait_metric(page,13,"==",1)
+    page.screenshot(path=args.output/"touch.png")
+    context.close()
+
+with sync_playwright() as pw:
+    executable=os.environ.get("CHROMIUM")
+    browser=pw.chromium.launch(executable_path=executable, args=["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
+    try:
+        desktop(browser)
+        touchscreen(browser)
+    finally:
+        browser.close()
+print("Desktop writing and touch session passed at "+args.url)
