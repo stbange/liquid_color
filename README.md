@@ -6,7 +6,7 @@ Liquid Color is a painting studio for fountain-pen ink, watercolor, acrylic and 
 
 The project is in the design phase. The implementation target is a portable C engine, SDL3, OpenGL and editable Lua scripts for Windows, Linux, macOS and the web.
 
-- [Implementation plan and release milestones](docs/implementation-plan.md)
+- [Full implementation plan for all media, tools and platforms](docs/implementation-plan.md)
 - [Published measurements and calibration targets](docs/calibration.md)
 - [First-release OpenSpec proposal](openspec/changes/build-fountain-pen-studio/proposal.md)
 - [First-release task list](openspec/changes/build-fountain-pen-studio/tasks.md)
