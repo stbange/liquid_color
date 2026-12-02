@@ -32,7 +32,11 @@ typedef struct {
     unsigned pack_revision, advance_ticks;
     char root[1024], user[1024], status[180], preset_name[LC_NAME], number[48];
     int group, param, advanced, drawer, menu, file_kind, preset_edit, number_for;
-    bool more_supplies, drop_next, drop_stroke;
+    bool more_supplies, drop_next, drop_stroke, kit_menu;
+    int inspect;
+    double inspect_x, inspect_y, view_angle, view_azimuth, inspect_span, inspect_scale;
+    Box inspect_plot;
+    bool inspect_refresh;
     bool mobile, touch_mode, dragging, pen_down, pen_near, nav, quit, modified, preview, move_cap, unit;
     bool touch_ui, touch_scroll;
     float touch_start_y, touch_last_y;

@@ -37,6 +37,8 @@ At 20 °C the saturation vapour pressure of pure water is about 2.34 kPa. For a 
 - **Brush contact.** The authors of *Wetbrush* simulate bristle, paint and canvas contact. Use their work to select useful brush-motion and ridge-profile comparisons. Label simulation-to-simulation comparisons separately from physical measurements of a brush or its paint load. [Wetbrush research](https://wanghmin.github.io/publication/chen-2015-wgb/)
 - **Mixed media.** Golden documents different oil-over-acrylic conditions for acrylic gesso, absorbent grounds and acrylic paint films. Record the underlayer preparation, texture, age and overpaint formulation when defining a pairing. Identify immediate wetting and the later adhesion observation as distinct outcomes. [Golden oil-over-acrylic guidelines](https://goldenartistcolors.com/resources/oil-over-acrylic-guidelines)
 
+The oil preset now follows the ambient-temperature ultramarine/linseed control in Ranquet et al. Figure 3 supplies yield stress and roughness. The 0.4 mm gravimetric trace in Figure 6c supplies an induction period and mass gain. The 0.8 mm times, solvent, pickup, other pigments and sized-paper bead angles have separate prediction or estimate labels. [Worked comparisons with conditions and errors](oil-bench.md) · [Primary article](https://doi.org/10.1038/s41467-023-36859-5)
+
 ## Calibration protocol
 
 1. Define the independent variables, units, observable, reference interval and permitted reuse for each source. Preserve instrument, paper, liquid, temperature, RH, pressure, sample count and uncertainty when reported. Leave missing metadata unknown.

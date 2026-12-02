@@ -2,15 +2,19 @@
 
 # Liquid Color
 
-Write with a fountain pen, glaze a watercolor wash or work heavy-body acrylic on gessoed board. A pen draws from a cartridge and feed. A brush carries a finite load and picks up mobile paint when it crosses a wet stroke. Humidity, temperature and pressure govern water loss. A directional lamp lights the sheet, its support and a movable pen cap. [Ink measurements](docs/reference-bench.md) · [Watercolor and shimmer measurements](docs/watercolor-bench.md) · [Acrylic drawdowns](docs/acrylic-bench.md)
+Hold a fountain pen still to grow an ink bead, glaze a watercolor wash, work heavy-body acrylic on gessoed board or drag oil paint into ridges on canvas. A pen draws from a cartridge and feed. A brush carries a finite load and picks up mobile paint when it crosses a wet stroke. Humidity, temperature and pressure govern water loss. A directional lamp lights the sheet, its support and a movable pen cap. [Ink measurements](docs/reference-bench.md) · [Watercolor and shimmer measurements](docs/watercolor-bench.md) · [Acrylic drawdowns](docs/acrylic-bench.md) · [Oil and ink-bead measurements](docs/oil-bench.md)
 
 ## Write and save
 
-Draw directly on the sheet with a mouse, pen or finger. A tablet supplies pressure and tilt when available. Pick a nib, ink or paper in the **Ink** panel on desktop. On a phone, tap **Tools**. Use two fingers to zoom and pan. The mouse wheel zooms around the pointer.
+Draw directly on the sheet with a mouse, pen or finger. A tablet supplies pressure and tilt when available. Pick a nib, ink or paper in the tools panel on desktop. On a phone, tap **Tools**. Use two fingers to zoom and pan. The mouse wheel zooms around the pointer.
+
+Choose **Ink drop study** with the fountain pen selected. Hold the nib still on the hard-sized sheet, lift it, then choose **Inspect surface** and tap the bead. **Side section** shows its true-scale profile in millimetres. **Oblique view** lets you rotate the view and lamp independently while the physical clock is stopped. On a phone, reopen **Tools** to select **Inspect surface**. [Ink-drop experiment](docs/ink-drop-study.md)
 
 Choose **Watercolor** in the kit to use a round, flat, mop or rigger brush. Select **Cold press** or **Hot press**, then a paint. **Clean water** wets the sheet. **Damp lift** picks up accessible pigment, and **Rinse** empties the brush. **Water drop** places one measured drop at the next contact. For a glaze, let the first wash dry before applying the next color. Switching kits keeps your sheet.
 
 Choose **Acrylic**, then **Gesso board** to paint with a filbert or flat brush. Cross a fresh stroke to mix its color, then try **Advance 10 min** and cross it again to feel how much less paint the brush picks up. **Advance 1 min** gives finer control. Turn the lamp in Advanced to see the raised edges.
+
+Choose **Media → Oil**, select **Primed canvas**, then pull the hog bristle or filbert through a fresh stroke. Change color and cross it to pick up paint. **Dry brush** lifts mobile material and **Thinner** adds solvent. **Advance 1 hour** and **Advance 1 day** age the sheet. Use **Inspect surface** on a ridge to compare its profile with a bead.
 
 Choose **Fountain pen → More nibs & shimmer** for extra-fine and broad tips or **Gold shimmer**. On a dry shimmer stroke, rotate the lamp in Advanced to see deposited flakes catch the light.
 
@@ -42,7 +46,7 @@ Open `http://localhost:8000/`. The web build fetches each asset from the project
 
 ## Extend the studio
 
-Edit `scripts/studio.lua` beside the executable or import a local API 1 Lua pack from **File → Open Lua pack**. A pack registers nibs, brushes, inks, watercolor pigments, acrylic formulations, grounds, paper grain and a pressure callback. The C engine owns the simulation, document format, renderer and platform integration. [Pack format and units](docs/content-packs.md) · [Bundled Lua source](scripts/studio.lua)
+Edit `scripts/studio.lua` beside the executable or import a local API 1 Lua pack from **File → Open Lua pack**. A pack registers nibs, brushes, inks, watercolor pigments, acrylic and oil formulations, grounds, paper grain and a pressure callback. The C engine owns the simulation, document format, renderer and platform integration. [Pack format and units](docs/content-packs.md) · [Bundled Lua source](scripts/studio.lua)
 
 ## Project records
 
@@ -50,6 +54,7 @@ Edit `scripts/studio.lua` beside the executable or import a local API 1 Lua pack
 - [Physical reference bench and current limitations](docs/reference-bench.md)
 - [Scientific sources and calibration protocol](docs/calibration.md)
 - [Proposed fountain-pen drop study and side-view inspection](docs/ink-drop-study.md)
+- [Milestone 5 oil and impasto checklist](openspec/changes/add-oil-paint/tasks.md)
 - [Milestone 4 acrylic checklist](openspec/changes/add-acrylic-paint/tasks.md)
 - [Milestone 3 watercolor and shimmer checklist](openspec/changes/add-watercolor-and-shimmer/tasks.md)
 - [Milestones 0–2 OpenSpec checklist](openspec/changes/build-fountain-pen-studio/tasks.md)

@@ -84,9 +84,9 @@ static bool entries(lua_State *l, LcCatalog *p, int g, const char *field, char e
         lua_getfield(l, -1, "medium");
         if (!lua_isnil(l, -1)) {
             const char *kind = lua_tostring(l, -1);
-            if (!kind || strcmp(kind, "acrylic"))
+            if (!kind || (strcmp(kind, "acrylic") && strcmp(kind, "oil")))
                 return false;
-            e->medium = LC_ACRYLIC;
+            e->medium = !strcmp(kind, "oil") ? LC_OIL : LC_ACRYLIC;
         }
         lua_pop(l, 1);
         lua_getfield(l, -1, "extra");
@@ -272,7 +272,9 @@ bool lc_preset_read(const LcCatalog *p, LcSettings *dst, const void *data, size_
     }
     bool seen[LC_PARAMS] = {false};
     for (int i = 0; i < LC_PARAMS; i++) {
-        if ((i == LC_DWELL || i == LC_ACTIVITY || i == LC_BRUSH_WIDTH || i == LC_SOLIDS) && !*pos) {
+        if ((i == LC_DWELL || i == LC_ACTIVITY || i == LC_BRUSH_WIDTH || i == LC_SOLIDS ||
+             i == LC_OIL_BINDER) &&
+            !*pos) {
             for (int j = 0; j < i; j++)
                 if (!seen[j])
                     return false;

@@ -16,6 +16,44 @@ int main(int argc, char **argv) {
             lc_step(&s);
         s.paused = true;
         ok = lc_encode(&s, &b) && lc_save_file(argv[2], b.data, b.size);
+    } else if (!strcmp(argv[1], "write-oil") && lc_init(&s, 96, 64, 48)) {
+        s.seed = 51632;
+        s.settings.medium = LC_OIL;
+        s.settings.v[LC_OIL_SOLVENT] = .12;
+        s.settings.v[LC_OIL_YIELD] = 38;
+        s.settings.v[LC_BRUSH_CAP] = 70;
+        strcpy(s.settings.ids[0], "oil-filbert");
+        strcpy(s.settings.ids[1], "oil-ultramarine");
+        strcpy(s.settings.ids[2], "sized-writing");
+        lc_load_brush(&s, LC_LOAD_PAINT);
+        lc_line(&s, 4, 8, 17, 8, .6, 0, .55);
+        lc_advance_seconds(&s, 12 * 86400);
+        s.settings.medium = LC_PEN;
+        s.settings.v[LC_ADVANCING] = 75;
+        s.settings.v[LC_RECEDING] = 25;
+        lc_mark(&s, 9.25, 18.25, .6, 0, 3, 0);
+        s.settings.medium = LC_OIL;
+        s.paused = true;
+        ok = s.beads.count == 1 && s.oil.count && lc_encode(&s, &b) &&
+             lc_save_file(argv[2], b.data, b.size);
+    } else if (!strcmp(argv[1], "verify-oil") && lc_read_file(argv[2], 256u * 1024 * 1024, &b) &&
+               lc_decode(&s, b.data, b.size) && s.oil.count && s.beads.count == 1) {
+        double right = 0;
+        for (uint32_t n = 0; n < s.oil.count; n++)
+            if (s.oil.cells[n].cell % s.w > (unsigned)s.w / 2)
+                right += s.oil.cells[n].mix.binder;
+        const LcBead *bead = &s.beads.items[0];
+        LcBalance totals = lc_balance(&s);
+        ok = !memcmp(b.data, "LCW5", 4) && s.seed == 51632 && s.paused &&
+             s.tick == 12 * 86400 * LC_HZ && s.settings.medium == LC_OIL &&
+             s.settings.v[LC_OIL_SOLVENT] == .12 && s.settings.v[LC_OIL_YIELD] == 38 &&
+             s.oil.absorbed_oxygen > 0 && s.oil.evaporated > 0 && right > .01 && bead->x == 9.25 &&
+             bead->y == 18.25 && fabs(bead->water - .12) < 1e-8 && bead->height > .3 &&
+             fabs(totals.water - s.ledger.introduced) < 1e-7 &&
+             fabs(totals.oil.binder - s.oil.supply.binder) < 1e-7 &&
+             fabs(totals.oil.solvent - s.oil.supply.solvent) < 1e-7 &&
+             fabs(totals.oil.oxygen - s.oil.absorbed_oxygen) < 1e-7 &&
+             fabs(totals.oil.pigment[0] - s.oil.supply.pigment[0]) < 1e-7;
     } else if (!strcmp(argv[1], "write-acrylic") && lc_init(&s, 96, 64, 48)) {
         s.seed = 48171;
         s.settings.medium = LC_ACRYLIC;

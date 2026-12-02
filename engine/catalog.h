@@ -22,6 +22,7 @@ typedef struct {
 } LcCatalog;
 bool lc_catalog_load(LcCatalog **slot, const char *script, size_t size, char error[160]);
 void lc_catalog_free(LcCatalog *pack);
+bool lc_bench_oil(LcSheet *s, const LcCatalog *pack);
 bool lc_bench_acrylic(LcSheet *s, const LcCatalog *pack);
 bool lc_bench_watercolor(LcSheet *s, const LcCatalog *pack);
 int lc_first_preset(const LcCatalog *pack, int group, LcMedium medium);

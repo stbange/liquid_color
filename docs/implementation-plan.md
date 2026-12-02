@@ -127,6 +127,8 @@ The acrylic studio on main implements a measured-thickness drawdown, timed brush
 
 ### 5. Oil and impasto
 
+The studio implements finite oil loads, bristle tracks, wet pickup, solvent loss and oxygen-dependent film formation. Select a fresh or aged track with **Inspect surface** to see how it stands above the weave. The bench records the published ultramarine specimen, fitted and estimated properties, simulated pickup and device checks. [Oil reference bench](oil-bench.md)
+
 1. Add primed canvas with a weave height and a ground of known absorbency. Track oil binder, pigment and optional volatile solvent separately. Deposit a finite volume, and carry the previous color when bristles pick it up. Reuse brush contact for a stiff bristle brush and a filbert. Add contact detail only where ridge measurements warrant it.
 2. Use a thin height field for adherent paint. Fit viscosity versus shear and a yield threshold where there is evidence for one. Couple bristle drag, pressure and tilt to displacement, mixing and pickup. After the brush passes, advance leveling and slump. Compare cross-sections and retained volume at several times.
 3. Evolve solvent evaporation and oxygen-dependent binder curing as separate processes. Include oxygen uptake in the mass balance, surface exposure and film thickness in the rate, and the formulation's temperature response. Identify the supported time/temperature range for each curve. Save the degree of cure so reopening or advancing studio time gives a reproducible continuation.
@@ -154,7 +156,7 @@ The acrylic studio on main implements a measured-thickness drawdown, timed brush
 
 ## Inspecting a raised fountain-pen drop
 
-Add a side view and measured section through ink held above the writing paper. The first experiment feeds one bead until its contact line advances, pauses to relight it, and follows the height and footprint as water enters the sheet. Two touching drops, tilt-induced motion and comparisons between sized and absorbent paper follow. The same inspection tools will serve acrylic edge relief and oil impasto. [Physical model, controls and acceptance experiments](ink-drop-study.md)
+**Ink drop study** selects a sized sheet. A stationary nib grows a bead with a pinned or advancing edge. **Inspect surface** freezes the physical clock and gives a true-scale section and a rotatable oblique view of ink, acrylic or oil. The first implementation merges overlapping caps and allows depinning on a slope. Time-resolved coalescence and measured angles for specific fountain-pen inks and papers remain on the roadmap. [Physical model, controls and acceptance experiments](ink-drop-study.md)
 
 ## Ideas for later decisions
 

@@ -12,60 +12,49 @@
     X(void, GenTextures, (GLsizei, GLuint *))                                                          \
     X(void, DeleteTextures, (GLsizei, const GLuint *))                                                 \
     X(void, TexParameteri, (GLenum, GLenum, GLint))                                                    \
-    X(void, TexImage2D,                                                                                \
-      (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum,                                  \
-       const void *)) X(void, TexSubImage2D,                                                           \
-                        (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum,                \
-                         const void *)) X(GLuint, CreateShader,                                        \
-                                          (GLenum)) X(void, ShaderSource,                              \
-                                                      (GLuint, GLsizei, const GLchar *const *,         \
-                                                       const GLint *))                                 \
-        X(void, CompileShader, (GLuint)) X(void, GetShaderiv, (GLuint, GLenum, GLint *)) X(            \
-            void,                                                                                      \
-            GetShaderInfoLog,                                                                          \
-            (GLuint, GLsizei, GLsizei *, GLchar *)) X(GLuint, CreateProgram, (void))                   \
-            X(void, AttachShader, (GLuint, GLuint)) X(void, LinkProgram, (GLuint)) X(                  \
-                void,                                                                                  \
-                GetProgramiv,                                                                          \
-                (GLuint, GLenum, GLint *)) X(void, DeleteShader, (GLuint))                             \
-                X(void, DeleteProgram, (GLuint)) X(void, UseProgram, (GLuint)) X(                      \
-                    GLint, GetUniformLocation,                                                         \
-                    (GLuint, const GLchar *)) X(GLint, GetAttribLocation, (GLuint, const GLchar *))    \
-                    X(void, Uniform1i, (GLint, GLint)) X(void, Uniform1f, (GLint, GLfloat)) X(         \
-                        void,                                                                          \
-                        Uniform2f,                                                                     \
-                        (GLint, GLfloat,                                                               \
-                         GLfloat)) X(void, Uniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat))     \
-                        X(void, GenBuffers, (GLsizei, GLuint *)) X(void, BindBuffer, (GLenum, GLuint)) \
-                            X(void, BufferData, (GLenum, GLsizeiptr, const void *, GLenum)) X(         \
+    X(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) \
+    X(void, TexSubImage2D,                                                                             \
+      (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *))                   \
+    X(GLuint, CreateShader, (GLenum))                                                                  \
+    X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *))                     \
+    X(void, CompileShader, (GLuint)) X(void, GetShaderiv, (GLuint, GLenum, GLint *)) X(                \
+        void, GetShaderInfoLog,                                                                        \
+        (GLuint, GLsizei, GLsizei *, GLchar *)) X(GLuint, CreateProgram, (void)) X(void, AttachShader, \
+                                                                                   (GLuint, GLuint))   \
+        X(void, LinkProgram, (GLuint)) X(void, GetProgramiv, (GLuint, GLenum, GLint *)) X(             \
+            void, DeleteShader, (GLuint)) X(void, DeleteProgram, (GLuint))                             \
+            X(void, UseProgram, (GLuint)) X(GLint, GetUniformLocation, (GLuint, const GLchar *)) X(    \
+                GLint, GetAttribLocation,                                                              \
+                (GLuint, const GLchar *)) X(void, Uniform1i, (GLint, GLint))                           \
+                X(void, Uniform1f, (GLint, GLfloat)) X(void, Uniform2f, (GLint, GLfloat, GLfloat)) X(  \
+                    void,                                                                              \
+                    Uniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat))                            \
+                    X(void, GenBuffers, (GLsizei, GLuint *)) X(void, BindBuffer, (GLenum, GLuint))     \
+                        X(void, BufferData, (GLenum, GLsizeiptr, const void *, GLenum)) X(             \
+                            void,                                                                      \
+                            DeleteBuffers,                                                             \
+                            (GLsizei, const GLuint *)) X(void, GenVertexArrays, (GLsizei, GLuint *))   \
+                            X(void, BindVertexArray, (GLuint)) X(                                      \
                                 void,                                                                  \
-                                DeleteBuffers, (GLsizei, const GLuint *))                              \
-                                X(void, GenVertexArrays, (GLsizei, GLuint *)) X(                       \
-                                    void,                                                              \
-                                    BindVertexArray,                                                   \
-                                    (GLuint)) X(void, DeleteVertexArrays, (GLsizei, const GLuint *))   \
-                                    X(void, EnableVertexAttribArray, (GLuint)) X(                      \
-                                        void,                                                          \
-                                        VertexAttribPointer,                                           \
-                                        (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *))     \
-                                        X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) X(         \
+                                DeleteVertexArrays,                                                    \
+                                (GLsizei, const GLuint *)) X(void, EnableVertexAttribArray, (GLuint))  \
+                                X(void, VertexAttribPointer,                                           \
+                                  (GLuint, GLint, GLenum, GLboolean, GLsizei,                          \
+                                   const void *)) X(void, Viewport, (GLint, GLint, GLsizei, GLsizei))  \
+                                    X(void, Scissor, (GLint, GLint, GLsizei, GLsizei))                 \
+                                        X(void, Enable, (GLenum)) X(void, Disable, (GLenum)) X(        \
                                             void,                                                      \
-                                            Scissor, (GLint, GLint, GLsizei, GLsizei))                 \
-                                            X(void, Enable, (GLenum)) X(void, Disable, (GLenum)) X(    \
-                                                void,                                                  \
-                                                BlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum))   \
-                                                X(void, ClearColor,                                    \
-                                                  (GLfloat, GLfloat, GLfloat,                          \
-                                                   GLfloat)) X(void, Clear, (GLbitfield))              \
-                                                    X(void, DrawElements,                              \
-                                                      (GLenum, GLsizei, GLenum, const void *))         \
-                                                        X(void, GenFramebuffers, (GLsizei, GLuint *))  \
-                                                            X(void, BindFramebuffer, (GLenum, GLuint)) \
-                                                                X(void, FramebufferTexture2D,          \
-                                                                  (GLenum, GLenum, GLenum, GLuint,     \
-                                                                   GLint)) X(GLenum,                   \
-                                                                             CheckFramebufferStatus,   \
-                                                                             (GLenum))                 \
+                                            BlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum))       \
+                                            X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat))  \
+                                                X(void, Clear, (GLbitfield)) X(                        \
+                                                    void, DrawElements,                                \
+                                                    (GLenum, GLsizei, GLenum, const void *))           \
+                                                    X(void, GenFramebuffers, (GLsizei, GLuint *))      \
+                                                        X(void, BindFramebuffer, (GLenum, GLuint))     \
+                                                            X(void, FramebufferTexture2D,              \
+                                                              (GLenum, GLenum, GLenum, GLuint, GLint)) \
+                                                                X(GLenum, CheckFramebufferStatus,      \
+                                                                  (GLenum))                            \
                                                                     X(void, ReadPixels,                \
                                                                       (GLint, GLint, GLsizei, GLsizei, \
                                                                        GLenum, GLenum, void *))        \
@@ -77,7 +66,14 @@ typedef struct {
     float xy[2], uv[2];
     unsigned char color[4];
 } Vertex;
+enum { SURFACE_GRID = 80, SURFACE_ROW = SURFACE_GRID + 1 };
+typedef struct {
+    Vertex vertices[SURFACE_ROW * SURFACE_ROW];
+    unsigned short indices[6 * SURFACE_GRID * SURFACE_GRID];
+    double camera[8];
+} SurfaceMesh;
 struct LcRenderer {
+    SurfaceMesh *inspection;
     GLuint program, vao, vbo, ebo, font, sheet, grain, flakes, film;
     bool wash_map, film_map;
     GLint viewport, image, mode, page, light, object, physical, tooth, ground;
@@ -258,7 +254,7 @@ static void upload(Studio *a) {
     lcglBindTexture(GL_TEXTURE_2D, r->sheet);
     bool resized = r->w != s->w || r->h != s->h;
     bool has_flakes = s->wash && s->tools.flake_supplied > 0;
-    bool has_film = s->film.count > 0;
+    bool has_film = s->film.count || s->oil.count || s->beads.count || s->settings.v[LC_WEAVE_MM] > 0;
     GLuint textures[] = {r->flakes, r->film};
     bool needed[] = {has_flakes, has_film};
     bool old[] = {r->wash_map, r->film_map};
@@ -305,7 +301,7 @@ static void upload(Studio *a) {
                     if (k == 0)
                         lc_flake_pixel(s, y * s->w + x, p);
                     else
-                        lc_acrylic_pixel(s, y * s->w + x, p);
+                        lc_surface_pixel(s, y * s->w + x, p);
                 }
             lcglActiveTexture(GL_TEXTURE2 + k);
             lcglBindTexture(GL_TEXTURE_2D, textures[k]);
@@ -344,6 +340,83 @@ static void buffers(LcRenderer *r, const void *vertices, size_t vs, const void *
     lcglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, r->ebo);
     lcglBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)is, indices, GL_STREAM_DRAW);
 }
+/* The inspector is frozen. Interpolate the sampled material colour across shared vertices
+   and reuse its mesh while the eye, light and viewport stay still. */
+static void draw_surface(Studio *a, float sx, float sy) {
+    LcRenderer *r = a->renderer;
+    const LcSheet *s = &a->sheet;
+    const Box plot = a->inspect_plot;
+    const double camera[] = {a->view_angle, a->view_azimuth, a->inspect_span, s->settings.v[LC_LAMP],
+                             plot.x,        plot.y,          plot.w,          plot.h};
+    if (!r->inspection) {
+        r->inspection = calloc(1, sizeof *r->inspection);
+        if (!r->inspection)
+            return;
+        size_t index = 0;
+        for (int j = 0; j < SURFACE_GRID; j++)
+            for (int i = 0; i < SURFACE_GRID; i++) {
+                unsigned short p = (unsigned short)(j * SURFACE_ROW + i);
+                const unsigned short quad[] = {
+                    p, p + 1, p + SURFACE_ROW + 1, p, p + SURFACE_ROW + 1, p + SURFACE_ROW};
+                memcpy(r->inspection->indices + index, quad, sizeof quad);
+                index += 6;
+            }
+    }
+    SurfaceMesh *mesh = r->inspection;
+    if (a->inspect_refresh || memcmp(camera, mesh->camera, sizeof camera)) {
+        const double rad = .017453292519943295, step = a->inspect_span / SURFACE_GRID;
+        double yaw = a->view_azimuth * rad, cs = cos(yaw), sn = sin(yaw);
+        double pitch = a->view_angle * rad, cp = cos(pitch), sp = sin(pitch);
+        double az = s->settings.v[LC_LAMP] * rad, el = s->settings.v[LC_ELEVATION] * rad;
+        double lx = cos(az) * cos(el), ly = sin(az) * cos(el), lz = sin(el);
+        double hx = lx - sn * cp, hy = ly + cs * cp, hz = lz + sp;
+        double half_length = fmax(1e-8, sqrt(hx * hx + hy * hy + hz * hz));
+        for (int j = 0; j < SURFACE_ROW; j++)
+            for (int i = 0; i < SURFACE_ROW; i++) {
+                double u = (i - SURFACE_GRID * .5) * step, v = (j - SURFACE_GRID * .5) * step;
+                double x = a->inspect_x + u * cs - v * sn, y = a->inspect_y + u * sn + v * cs;
+                double height = lc_surface_height(s, x, y);
+                double gx =
+                    (lc_surface_height(s, x + step * .5, y) - lc_surface_height(s, x - step * .5, y)) /
+                    step;
+                double gy =
+                    (lc_surface_height(s, x, y + step * .5) - lc_surface_height(s, x, y - step * .5)) /
+                    step;
+                double length = sqrt(1 + gx * gx + gy * gy);
+                double diffuse = .66 + .36 * fmax(0., (lz - gx * lx - gy * ly) / length);
+                double spec = pow(fmax(0., (hz - gx * hx - gy * hy) / (length * half_length)), 36);
+                int col = (int)SDL_clamp(floor(x * s->w / s->width_mm), 0, s->w - 1);
+                int row = (int)SDL_clamp(floor(y * s->w / s->width_mm), 0, s->h - 1);
+                Vertex *out = &mesh->vertices[j * SURFACE_ROW + i];
+                out->xy[0] = (float)(plot.x + plot.w * .5 + u * a->inspect_scale);
+                out->xy[1] = (float)(plot.y + plot.h * .58 + (v * sp - height * cp) * a->inspect_scale);
+                lc_ink_sample(s, col, row, x, y, out->color);
+                double gloss = out->color[3] / 255.;
+                int cell = row * s->w + col;
+                if (s->oil.index && s->oil.index[cell])
+                    gloss =
+                        fmax(gloss, .72 - .30 * lc_oil_cure(&s->oil.cells[s->oil.index[cell] - 1].mix));
+                else if (s->film.top && s->film.top[cell]) {
+                    unsigned char film[4];
+                    lc_acrylic_pixel(s, cell, film);
+                    gloss = fmax(gloss, film[1] / 255.);
+                }
+                double sheen = 130 * spec * gloss * s->settings.v[LC_INTENSITY];
+                for (int k = 0; k < 3; k++)
+                    out->color[k] = (unsigned char)SDL_clamp(
+                        out->color[k] * s->settings.v[LC_GROUND_R + k] * diffuse + sheen, 0., 255.);
+                out->color[3] = 255;
+            }
+        memcpy(mesh->camera, camera, sizeof camera);
+        a->inspect_refresh = false;
+    }
+    lcglScissor((int)(plot.x * sx), (int)((a->h - plot.y - plot.h) * sy), (int)ceilf(plot.w * sx),
+                (int)ceilf(plot.h * sy));
+    buffers(r, mesh->vertices, sizeof mesh->vertices, mesh->indices, sizeof mesh->indices);
+    lcglUniform1i(r->mode, 3);
+    lcglDrawElements(GL_TRIANGLES, 6 * SURFACE_GRID * SURFACE_GRID, GL_UNSIGNED_SHORT, NULL);
+}
+
 void lc_render_frame(Studio *a) {
     LcRenderer *r = a->renderer;
     upload(a);
@@ -372,7 +445,8 @@ void lc_render_frame(Studio *a) {
     c.curve_segment_count = 18;
     c.arc_segment_count = 18;
     c.global_alpha = 1;
-    c.shape_AA = NK_ANTI_ALIASING_ON;
+    /* Internal edges of the surface mesh must meet without translucent outlines. */
+    c.shape_AA = a->inspect == 2 ? NK_ANTI_ALIASING_OFF : NK_ANTI_ALIASING_ON;
     c.line_AA = NK_ANTI_ALIASING_ON;
     struct nk_buffer vb, eb;
     nk_buffer_init_default(&vb);
@@ -395,6 +469,8 @@ void lc_render_frame(Studio *a) {
                          (const void *)offset);
         offset += (size_t)cmd->elem_count * sizeof(nk_draw_index);
     }
+    if (a->inspect == 2 && a->view_angle > 0)
+        draw_surface(a, sx, sy);
     nk_buffer_free(&vb);
     nk_buffer_free(&eb);
     nk_clear(&a->nk);
@@ -455,6 +531,7 @@ void lc_render_close(Studio *a) {
     lcglDeleteBuffers(2, buf);
     lcglDeleteVertexArrays(1, &r->vao);
     lcglDeleteProgram(r->program);
+    free(r->inspection);
     free(r->upload);
     free(r);
     a->renderer = NULL;

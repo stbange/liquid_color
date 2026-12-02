@@ -522,10 +522,10 @@ static LcAcrylicMix read_mix(Reader *r) {
         r->bad = true;
     return m;
 }
-bool lc_encode(const LcSheet *s, LcBytes *out) {
+static bool encode_film(const LcSheet *s, LcBytes *out) {
     const LcFilm *f = &s->film;
     bool extended = s->settings.medium == LC_ACRYLIC || f->count || f->polymer_in || f->brush.water;
-    for (int k = LC_SOLIDS; k < LC_PARAMS; k++)
+    for (int k = LC_SOLIDS; k < LC_OIL_BINDER; k++)
         extended |= s->settings.v[k] != lc_parameters[k].initial;
     if (!extended)
         return encode_wash(s, out);
@@ -537,8 +537,8 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     u32w(&w, (uint32_t)base.size);
     put(&w, base.data, base.size);
     lc_free_bytes(&base);
-    u32w(&w, s->settings.medium);
-    for (int k = LC_SOLIDS; k < LC_PARAMS; k++)
+    u32w(&w, s->settings.medium == LC_OIL ? LC_WATERCOLOR : s->settings.medium);
+    for (int k = LC_SOLIDS; k < LC_OIL_BINDER; k++)
         dw(&w, s->settings.v[k]);
     write_mix(&w, &f->brush);
     dw(&w, f->polymer_in);
@@ -566,7 +566,7 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     *out = (LcBytes){w.p, w.len};
     return true;
 }
-bool lc_decode(LcSheet *target, const void *data, size_t size) {
+static bool decode_film(LcSheet *target, const void *data, size_t size) {
     if (!data || size < 4 || memcmp(data, "LCW4", 4))
         return decode_wash(target, data, size);
     if (size < 12 || size > 256u * 1024 * 1024)
@@ -581,10 +581,10 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
         return false;
     r.pos += base;
     uint32_t medium = u32r(&r);
-    if (medium >= LC_MEDIA || (s.settings.medium != LC_PEN) != (medium != LC_PEN))
+    if (medium > LC_ACRYLIC || (s.settings.medium != LC_PEN) != (medium != LC_PEN))
         r.bad = true;
     s.settings.medium = (LcMedium)medium;
-    for (int k = LC_SOLIDS; k < LC_PARAMS; k++)
+    for (int k = LC_SOLIDS; k < LC_OIL_BINDER; k++)
         if (!lc_set(&s.settings, k, dr(&r)))
             r.bad = true;
     LcFilm *f = &s.film;
@@ -615,6 +615,191 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
         if (l->surface_water > l->mix.water + 1e-9 || (l->older && l->ground_water) || l->skin > 1 ||
             l->core > 1)
             r.bad = true;
+    }
+    if (r.bad) {
+        lc_destroy(&s);
+        return false;
+    }
+    lc_destroy(target);
+    *target = s;
+    return true;
+}
+static void write_oil(Writer *w, const LcOilMix *m) {
+    dw(w, m->binder);
+    dw(w, m->solvent);
+    dw(w, m->oxygen);
+    for (int k = 0; k < 3; k++) {
+        dw(w, m->pigment[k]);
+        dw(w, m->absorption[k]);
+        dw(w, m->scattering[k]);
+    }
+    dw(w, m->yield);
+    dw(w, m->consistency);
+    dw(w, m->power);
+    dw(w, m->days);
+    dw(w, m->oxygen_limit);
+    dw(w, m->solvent_rate);
+}
+static LcOilMix read_oil(Reader *r) {
+    LcOilMix m = {0};
+    m.binder = amount(r);
+    m.solvent = amount(r);
+    m.oxygen = amount(r);
+    double p = 0;
+    for (int k = 0; k < 3; k++) {
+        m.pigment[k] = amount(r);
+        p += m.pigment[k];
+        m.absorption[k] = amount(r);
+        m.scattering[k] = amount(r);
+    }
+    m.yield = amount(r);
+    m.consistency = amount(r);
+    m.power = amount(r);
+    m.days = amount(r);
+    m.oxygen_limit = amount(r);
+    m.solvent_rate = amount(r);
+    for (int k = 0; k < 3; k++)
+        if (m.absorption[k] > 20.0001 * p + 1e-8 || m.scattering[k] > 20.0001 * p + 1e-8)
+            r->bad = true;
+    if (m.oxygen > m.oxygen_limit + 1e-7 || m.oxygen_limit > 372.001 * m.binder + 1e-7 ||
+        m.yield > 500.001 * m.binder + 1e-8 || m.consistency > 500.001 * m.binder + 1e-8 ||
+        m.power > 1.00001 * m.binder + 1e-8 || m.days > 100.001 * m.binder + 1e-8 ||
+        m.consistency + 1e-8 < .5 * m.binder || m.power + 1e-8 < .25 * m.binder ||
+        m.days + 1e-8 < .25 * m.binder || m.oxygen_limit + 1e-7 < 18.6 * m.binder ||
+        m.solvent_rate > .011553 * m.solvent + 1e-8)
+        r->bad = true;
+    return m;
+}
+bool lc_encode(const LcSheet *s, LcBytes *out) {
+    const LcOils *o = &s->oil;
+    bool use =
+        s->settings.medium == LC_OIL || o->count || lc_oil_volume(&o->supply) > 0 || s->beads.count;
+    for (int k = LC_OIL_BINDER; k < LC_PARAMS; k++)
+        use |= s->settings.v[k] != lc_parameters[k].initial;
+    if (!use)
+        return encode_film(s, out);
+    LcBytes base = {0};
+    if (!encode_film(s, &base))
+        return false;
+    Writer w = {0};
+    put(&w, "LCW5", 4);
+    u32w(&w, (uint32_t)base.size);
+    put(&w, base.data, base.size);
+    lc_free_bytes(&base);
+    u32w(&w, s->settings.medium);
+    for (int k = LC_OIL_BINDER; k < LC_PARAMS; k++)
+        dw(&w, s->settings.v[k]);
+    write_oil(&w, &o->brush);
+    write_oil(&w, &o->supply);
+    write_oil(&w, &o->waste);
+    dw(&w, o->evaporated);
+    dw(&w, o->absorbed_oxygen);
+    dw(&w, o->last_slope);
+    dw(&w, o->last_weave);
+    u32w(&w, o->mobile);
+    u32w(&w, o->count);
+    for (uint32_t n = 0; n < o->count; n++) {
+        u32w(&w, o->cells[n].cell);
+        write_oil(&w, &o->cells[n].mix);
+    }
+    u32w(&w, s->beads.count);
+    for (unsigned n = 0; n < s->beads.count; n++) {
+        const LcBead *b = &s->beads.items[n];
+        dw(&w, b->x);
+        dw(&w, b->y);
+        dw(&w, b->radius);
+        dw(&w, b->water);
+        for (int k = 0; k < 3; k++) {
+            dw(&w, b->color[k]);
+            dw(&w, b->binding[k]);
+        }
+        dw(&w, b->activity);
+        dw(&w, b->fluidity);
+        dw(&w, b->tension);
+        dw(&w, b->advance);
+        dw(&w, b->recede);
+    }
+    u32w(&w, hash(w.p, w.len));
+    if (w.bad) {
+        free(w.p);
+        return false;
+    }
+    *out = (LcBytes){w.p, w.len};
+    return true;
+}
+bool lc_decode(LcSheet *target, const void *data, size_t size) {
+    if (!data || size < 4 || memcmp(data, "LCW5", 4))
+        return decode_film(target, data, size);
+    if (size < 12 || size > 256u * 1024 * 1024)
+        return false;
+    Reader tail = {(const unsigned char *)data + size - 4, 4, 0, false};
+    if (u32r(&tail) != hash(data, size - 4))
+        return false;
+    Reader r = {data, size - 4, 4, false};
+    uint32_t base = u32r(&r);
+    LcSheet s = {0};
+    if (base > r.len - r.pos || !decode_film(&s, r.p + r.pos, base))
+        return false;
+    r.pos += base;
+    uint32_t medium = u32r(&r);
+    if (medium >= LC_MEDIA || (s.settings.medium != LC_PEN) != (medium != LC_PEN))
+        r.bad = true;
+    s.settings.medium = (LcMedium)medium;
+    for (int k = LC_OIL_BINDER; k < LC_PARAMS; k++)
+        if (!lc_set(&s.settings, k, dr(&r)))
+            r.bad = true;
+    LcOils *o = &s.oil;
+    o->brush = read_oil(&r);
+    o->supply = read_oil(&r);
+    o->waste = read_oil(&r);
+    o->evaporated = amount(&r);
+    o->absorbed_oxygen = amount(&r);
+    o->last_slope = dr(&r);
+    o->last_weave = amount(&r);
+    uint32_t mobile = u32r(&r), count = u32r(&r);
+    if (mobile > 1 || !isfinite(o->last_slope) || fabs(o->last_slope) > 35 || o->last_weave > .35 ||
+        lc_oil_volume(&o->brush) > 300.001 || count > 1500000 || count > (r.len - r.pos) / 148)
+        r.bad = true;
+    for (uint32_t n = 0; n < count && !r.bad; n++) {
+        uint32_t i = u32r(&r);
+        LcOilMix mix = read_oil(&r);
+        if (i >= (uint32_t)(s.w * s.h) || !lc_oil_layer(&s, (int)i))
+            r.bad = true;
+        else
+            o->cells[n].mix = mix;
+    }
+    o->mobile = mobile != 0;
+    uint32_t beads = u32r(&r);
+    if (beads > 1024 || (size_t)beads * 120 != r.len - r.pos)
+        r.bad = true;
+    for (uint32_t n = 0; n < beads && !r.bad; n++) {
+        LcBead b = {0};
+        b.x = amount(&r);
+        b.y = amount(&r);
+        b.radius = amount(&r);
+        b.water = amount(&r);
+        for (int k = 0; k < 3; k++) {
+            b.color[k] = amount(&r);
+            b.binding[k] = amount(&r);
+        }
+        b.activity = amount(&r);
+        b.fluidity = amount(&r);
+        b.tension = amount(&r);
+        b.advance = amount(&r);
+        b.recede = amount(&r);
+        if (b.x >= s.width_mm || b.y >= s.width_mm * s.h / s.w || b.radius <= 0 ||
+            b.radius > s.width_mm || b.water <= 0 || b.activity > 1.00001 || b.fluidity > 7.601 ||
+            b.tension < 19.99999 || b.tension > 80.00001 || b.advance > 89 || b.recede < 1 ||
+            b.recede >= b.advance)
+            r.bad = true;
+        if (!r.bad) {
+            double h = lc_cap_height(b.radius, b.water),
+                   angle = 2 * atan(h / b.radius) * 57.29577951308232;
+            b.height = h;
+            s.max_fluidity = fmax(s.max_fluidity, b.fluidity);
+            if (angle < b.recede - 1e-6 || angle > b.advance + 1e-6 || !lc_bead_append(&s, &b))
+                r.bad = true;
+        }
     }
     if (r.bad) {
         lc_destroy(&s);

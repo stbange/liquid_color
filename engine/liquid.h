@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 enum { LC_COLORS = 3, LC_HZ = 30, LC_NAME = 48, LC_MAX_DIM = 2048 };
-typedef enum { LC_PEN, LC_WATERCOLOR, LC_ACRYLIC, LC_MEDIA } LcMedium;
+typedef enum { LC_PEN, LC_WATERCOLOR, LC_ACRYLIC, LC_OIL, LC_MEDIA } LcMedium;
 typedef enum { LC_NIB, LC_INK, LC_PAPER, LC_ROOM, LC_GROUPS } LcGroup;
 typedef enum {
     LC_TIP,
@@ -69,6 +69,19 @@ typedef enum {
     LC_GROUND_R,
     LC_GROUND_G,
     LC_GROUND_B,
+    LC_OIL_BINDER,
+    LC_OIL_SOLVENT,
+    LC_OIL_YIELD,
+    LC_OIL_CONSISTENCY,
+    LC_OIL_POWER,
+    LC_OIL_DAYS,
+    LC_OXYGEN_GAIN,
+    LC_SOLVENT_MIN,
+    LC_BRISTLE_DRAG,
+    LC_BRISTLE_PITCH,
+    LC_WEAVE_MM,
+    LC_ADVANCING,
+    LC_RECEDING,
     LC_PARAMS
 } LcParam;
 typedef struct {
@@ -151,6 +164,31 @@ typedef struct {
     LcAcrylicMix brush;
     double polymer_in, polymer_waste, pigment_in[3], pigment_waste[3];
 } LcFilm;
+/* Oil binder, solvent and pigment are volumes in uL. Oxygen is added mass in ug.
+   Rheology and cure properties travel as binder-weighted moments. */
+typedef struct {
+    double binder, solvent, oxygen, pigment[3], absorption[3], scattering[3];
+    double yield, consistency, power, days, oxygen_limit, solvent_rate;
+} LcOilMix;
+typedef struct {
+    uint32_t cell, older;
+    LcOilMix mix;
+} LcOilCell;
+typedef struct {
+    uint32_t *index, count, capacity;
+    LcOilCell *cells;
+    LcOilMix brush, supply, waste;
+    double evaporated, absorbed_oxygen, last_slope, last_weave;
+    bool mobile;
+} LcOils;
+typedef struct {
+    double x, y, radius, height, water, color[3], binding[3], activity, fluidity, tension, advance,
+        recede;
+} LcBead;
+typedef struct {
+    LcBead *items;
+    unsigned count, capacity;
+} LcBeads;
 typedef struct {
     int w, h;
     double width_mm, max_fluidity;
@@ -162,6 +200,8 @@ typedef struct {
     LcFlux *flux;
     LcPaintTools tools;
     LcFilm film;
+    LcOils oil;
+    LcBeads beads;
     uint64_t paper_revision;
     uint32_t paper_seed;
     bool paper_has_tile;
@@ -175,6 +215,7 @@ typedef struct {
 } LcSheet;
 typedef struct {
     double water, color[LC_COLORS], surface, pore, pigment[3], flakes, polymer, acrylic_pigment[3];
+    LcOilMix oil;
 } LcBalance;
 typedef struct {
     unsigned char *data;
@@ -218,6 +259,27 @@ void lc_acrylic_contact(LcSheet *s, int cell, const LcAcrylicMix *load, double g
 void lc_acrylic_totals(const LcSheet *s, LcBalance *b);
 void lc_acrylic_color(const LcSheet *s, int cell, double area, double rgb[3]);
 void lc_acrylic_pixel(const LcSheet *s, int cell, unsigned char rgba[4]);
+double lc_oil_volume(const LcOilMix *m);
+double lc_oil_cure(const LcOilMix *m);
+void lc_oil_mix(LcOilMix *dst, const LcOilMix *source, double fraction);
+bool lc_oil_layer(LcSheet *s, int cell);
+bool lc_oil_add(LcSheet *s, int cell, const LcOilMix *mix, double fraction);
+void lc_oil_load(LcSheet *s, LcBrushLoad mode);
+void lc_oil_contact(LcSheet *s, int cell, int neighbor, const LcOilMix *load, double give, double space,
+                    double pickup, double drag);
+void lc_oil_step(LcSheet *s, double dt);
+void lc_oil_totals(const LcSheet *s, LcBalance *b);
+void lc_oil_color(const LcSheet *s, int cell, double area, double rgb[3]);
+double lc_sweep(LcSheet *s, double x, double y, double force, double tilt, double dt, double speed,
+                double dx, double dy);
+double lc_cap_height(double radius, double volume);
+void lc_bead_shape(LcBead *b);
+bool lc_bead_grow(LcSheet *s, double x, double y, double volume);
+bool lc_bead_append(LcSheet *s, const LcBead *b);
+void lc_bead_step(LcSheet *s, double dt);
+double lc_bead_height(const LcBead *b, double x, double y);
+double lc_surface_height(const LcSheet *s, double x, double y);
+void lc_surface_pixel(const LcSheet *s, int cell, unsigned char rgba[4]);
 void lc_optical_layer(const LcPigment *p, double area, double front[3], double back[3],
                       double through[3]);
 bool lc_enable_wash(LcSheet *s);
@@ -237,6 +299,8 @@ void lc_refresh_paper(LcSheet *s);
 double lc_relief(const LcSheet *s, int x, int y);
 void lc_wash_totals(const LcSheet *s, LcBalance *b);
 LcBalance lc_balance(const LcSheet *s);
+void lc_ink_sample(const LcSheet *s, int x, int y, double sample_x, double sample_y,
+                   unsigned char rgba[4]);
 void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]);
 double lc_smudge_mass(const LcSheet *s);
 

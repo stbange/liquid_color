@@ -67,7 +67,20 @@ const LcParameter lc_parameters[LC_PARAMS] = {
     {"finish", "Dry surface gloss", "ratio", EST, LC_INK, 0, 1, .34},
     {"groundR", "Ground red", "sRGB", EST, LC_PAPER, .8, 1, .977},
     {"groundG", "Ground green", "sRGB", EST, LC_PAPER, .8, 1, .963},
-    {"groundB", "Ground blue", "sRGB", EST, LC_PAPER, .8, 1, .920}};
+    {"groundB", "Ground blue", "sRGB", EST, LC_PAPER, .8, 1, .920},
+    {"oilBinder", "Oil in solvent-free paint", "vol/vol", MEAS, LC_INK, .25, .95, .68},
+    {"oilSolvent", "Added solvent", "vol/vol", EST, LC_INK, 0, .7, 0},
+    {"oilYield", "Fresh yield stress", "Pa", MEAS, LC_INK, 0, 500, 10},
+    {"oilConsistency", "Flow consistency", "Pa.s^n", EST, LC_INK, .5, 500, 12},
+    {"oilPower", "Shear-thinning exponent", "ratio", EST, LC_INK, .25, 1, .6},
+    {"oilDays", "Half uptake at 0.4 mm", "days", FIT, LC_INK, .25, 100, 22},
+    {"oxygenGain", "Oxygen capacity / oil mass", "g/g", EST, LC_INK, .02, .4, .108},
+    {"solventMinutes", "Solvent half-life at 0.4 mm", "min", EST, LC_INK, 1, 480, 45},
+    {"bristleDrag", "Bristle drag", "ratio", EST, LC_NIB, 0, 1, .55},
+    {"bristlePitch", "Bristle bundle spacing", "mm", EST, LC_NIB, .15, 3, .75},
+    {"weaveHeight", "Weave relief", "mm", EST, LC_PAPER, 0, .35, 0},
+    {"advancingAngle", "Advancing contact angle", "deg", EST, LC_PAPER, 0, 89, 0},
+    {"recedingAngle", "Receding contact angle", "deg", EST, LC_PAPER, 1, 85, 25}};
 static const double pi = 3.14159265358979323846;
 static double clamp(double x, double lo, double hi) {
     return fmax(lo, fmin(hi, x));
@@ -149,6 +162,9 @@ void lc_destroy(LcSheet *s) {
     free(s->wash);
     free(s->wash_flux);
     free(s->layers);
+    free(s->oil.index);
+    free(s->oil.cells);
+    free(s->beads.items);
     free(s->film.top);
     free(s->film.layers);
     *s = (LcSheet){0};
@@ -245,6 +261,10 @@ double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double
     double flakes = s->tools.flake_feed * amount / s->ledger.feed;
     if (flakes > 0 && !lc_enable_wash(s))
         return 0;
+    if (!flakes && v[LC_ADVANCING] > v[LC_RECEDING] && speed < .4 && lc_bead_grow(s, x, y, amount)) {
+        s->ledger.feed -= amount;
+        return amount;
+    }
     s->tools.flake_feed -= flakes;
     s->ledger.feed -= amount;
     double fluidity = 3.8 / v[LC_VISCOSITY];
@@ -293,7 +313,13 @@ void lc_line(LcSheet *s, double x0, double y0, double x1, double y1, double forc
     int n = (int)clamp(ceil(distance / spacing), 1, 16384);
     for (int i = 1; i <= n; i++) {
         double t = (double)i / n;
-        lc_mark(s, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, force, tilt, dt / n, distance / dt);
+        double x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+        if (s->settings.medium == LC_OIL && distance > 0 && x >= 0 && y >= 0 && x < s->width_mm &&
+            y < s->width_mm * s->h / s->w && isfinite(force) && isfinite(tilt))
+            lc_sweep(s, x, y, force, tilt, dt / n, distance / dt, (x1 - x0) / distance,
+                     (y1 - y0) / distance);
+        else
+            lc_mark(s, x, y, force, tilt, dt / n, distance / dt);
     }
 }
 static void flow(LcSheet *s, int at, int to, double factor, double slope, double film) {
@@ -415,6 +441,10 @@ void lc_step(LcSheet *s) {
     double dt = 1. / LC_HZ;
     s->tick++;
     replenish(s, dt);
+    if (s->beads.count)
+        lc_bead_step(s, dt);
+    if (s->oil.count && s->tick % LC_HZ == 0)
+        lc_oil_step(s, 1);
     if (s->film.count)
         lc_acrylic_step(s, dt);
     if (s->wash)
@@ -429,8 +459,20 @@ void lc_step(LcSheet *s) {
         transport_step(s, dt / substeps);
 }
 void lc_advance_seconds(LcSheet *s, unsigned seconds) {
+    while (seconds && s->oil.count && !s->beads.count && !s->film.count && lc_rect_empty(s->active)) {
+        unsigned n = s->oil.mobile || s->oil.last_slope != s->settings.v[LC_SLOPE] ||
+                             s->oil.last_weave != s->settings.v[LC_WEAVE_MM]
+                         ? 1
+                         : (seconds < 300 ? seconds : 300);
+        lc_oil_step(s, n);
+        replenish(s, n);
+        s->tick += (uint64_t)n * LC_HZ;
+        seconds -= n;
+    }
     for (unsigned i = 0; i < seconds; i++) {
-        if (s->film.count && lc_rect_empty(s->active)) {
+        if (s->film.count && !s->beads.count && lc_rect_empty(s->active)) {
+            if (s->oil.count)
+                lc_oil_step(s, 1);
             lc_acrylic_step(s, 1.);
             replenish(s, 1.);
             s->tick += LC_HZ;
@@ -464,6 +506,14 @@ LcBalance lc_balance(const LcSheet *s) {
     for (int k = 0; k < LC_COLORS; k++)
         b.color[k] += l->discarded[k];
     b.color[l->pen_ink] += (l->cartridge + l->feed) * l->pen_concentration;
+    for (unsigned n = 0; n < s->beads.count; n++) {
+        const LcBead *p = &s->beads.items[n];
+        b.surface += p->water;
+        b.water += p->water;
+        for (int k = 0; k < 3; k++)
+            b.color[k] += p->color[k];
+    }
+    lc_oil_totals(s, &b);
     lc_wash_totals(s, &b);
     lc_acrylic_totals(s, &b);
     return b;
@@ -476,13 +526,19 @@ double lc_smudge_mass(const LcSheet *s) {
     return total;
 }
 void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
+    double cell = s->width_mm / s->w;
+    lc_ink_sample(s, x, y, (x + .5) * cell, (y + .5) * cell, rgba);
+}
+void lc_ink_sample(const LcSheet *s, int x, int y, double sample_x, double sample_y,
+                   unsigned char rgba[4]) {
     const LcCell *c = &s->cells[y * s->w + x];
     const LcWashCell *wash = s->wash ? &s->wash[y * s->w + x] : NULL;
     bool painted =
         wash && (wash->top || wash->mobile[0].mass || wash->mobile[1].mass || wash->mobile[2].mass);
     bool acrylic = s->film.top && s->film.top[y * s->w + x];
-    if (!painted && !acrylic && !c->surface && !c->pore && !c->bound[0] && !c->bound[1] &&
-        !c->bound[2] && !c->mobile[0] && !c->mobile[1] && !c->mobile[2]) {
+    uint32_t oil = s->oil.index ? s->oil.index[y * s->w + x] : 0;
+    if (!painted && !acrylic && !oil && !s->beads.count && !c->surface && !c->pore && !c->bound[0] &&
+        !c->bound[1] && !c->bound[2] && !c->mobile[0] && !c->mobile[1] && !c->mobile[2]) {
         rgba[0] = rgba[1] = rgba[2] = 255;
         rgba[3] = 0;
         return;
@@ -493,6 +549,18 @@ void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
         double m = (c->bound[k] + c->mobile[k]) * invarea;
         for (int j = 0; j < 3; j++)
             density[j] += m * dye[k][j];
+    }
+    double bead_height = 0;
+    if (s->beads.count) {
+        for (unsigned n = 0; n < s->beads.count; n++) {
+            const LcBead *b = &s->beads.items[n];
+            double h = lc_bead_height(b, sample_x, sample_y);
+            bead_height += h;
+            if (h > 0)
+                for (int k = 0; k < 3; k++)
+                    for (int j = 0; j < 3; j++)
+                        density[j] += h * b->color[k] / b->water * dye[k][j];
+        }
     }
     /* An opaque carbon deposit scatters weakly. A younger transparent glaze
        attenuates this returned light on its inward and outward paths. */
@@ -508,7 +576,7 @@ void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
     double rgb[3];
     for (int j = 0; j < 3; j++)
         rgb[j] = fmin(1., exp(-density[j]) + carbon * exp(-2 * above[j]));
-    if (painted || acrylic) {
+    if (painted || acrylic || oil) {
         const double *paper = &s->settings.v[LC_GROUND_R];
         for (int j = 0; j < 3; j++) {
             double signal = rgb[j] * paper[j];
@@ -518,11 +586,14 @@ void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
             lc_wash_color(s, y * s->w + x, 1 / invarea, rgb);
         if (acrylic)
             lc_acrylic_color(s, y * s->w + x, 1 / invarea, rgb);
+        if (oil)
+            lc_oil_color(s, y * s->w + x, 1 / invarea, rgb);
         for (int j = 0; j < 3; j++)
             rgb[j] =
                 (rgb[j] <= .0031308 ? 12.92 * rgb[j] : 1.055 * pow(rgb[j], 1. / 2.4) - .055) / paper[j];
     }
     for (int j = 0; j < 3; j++)
         rgba[j] = (unsigned char)lrint(255 * fmin(1., rgb[j]));
-    rgba[3] = (unsigned char)lrint(255 * fmin(1., (c->surface + .10 * c->pore) * invarea * 14));
+    rgba[3] = (unsigned char)lrint(
+        255 * fmin(1., ((c->surface + .10 * c->pore) * invarea + bead_height) * 14));
 }

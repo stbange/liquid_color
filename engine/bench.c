@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include <math.h>
 
 /* Identical wet rectangles and moving contact for native and browser measurements. */
 bool lc_bench_seed(LcSheet *sheet, int grid, bool full) {
@@ -61,6 +62,27 @@ bool lc_bench_acrylic(LcSheet *s, const LcCatalog *pack) {
             s->cells[i] = (LcCell){0};
             s->film.polymer_in += portion * load->polymer;
             s->film.pigment_in[0] += portion * load->pigment[0];
+        }
+    lc_restore_bounds(s);
+    return true;
+}
+bool lc_bench_oil(LcSheet *s, const LcCatalog *pack) {
+    const char *ids[] = {"hog-bristle", "oil-ultramarine", "primed-canvas"};
+    for (int g = 0; g < 3; g++)
+        if (!lc_choose(pack, &s->settings, g, lc_find_preset(pack, g, ids[g])))
+            return false;
+    lc_load_brush(s, LC_LOAD_PAINT);
+    double cell = s->width_mm / s->w;
+    for (int i = 0; i < s->w * s->h; i++)
+        if (s->cells[i].surface) {
+            double ridge = .3 + .045 * cos((i % s->w) * cell * 8.37758);
+            double f = ridge * cell * cell / lc_oil_volume(&s->oil.brush);
+            if (!lc_oil_add(s, i, &s->oil.brush, f))
+                return false;
+            lc_oil_mix(&s->oil.supply, &s->oil.brush, f);
+            s->ledger.introduced -= s->cells[i].surface;
+            s->ledger.supplied[0] -= s->cells[i].mobile[0];
+            s->cells[i] = (LcCell){0};
         }
     lc_restore_bounds(s);
     return true;

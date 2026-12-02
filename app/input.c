@@ -32,9 +32,32 @@ static void place(Studio *a, float x, float y) {
 static void start(Studio *a, float x, float y, double when) {
     nk_input_motion(&a->nk, (int)x, (int)y);
     nk_input_button(&a->nk, NK_BUTTON_LEFT, (int)x, (int)y, 1);
+    if (a->inspect == 2)
+        return;
     if (a->menu || (a->mobile && a->drawer) || !inside(a->board, x, y) || !inside(a->paper, x, y) ||
         a->dragging)
         return;
+    if (a->inspect == 1) {
+        a->inspect_x = mm_x(a, x);
+        a->inspect_y = mm_y(a, y);
+        a->inspect_span = 8;
+        for (unsigned n = 0; n < a->sheet.beads.count; n++) {
+            LcBead *b = &a->sheet.beads.items[n];
+            if (hypot(a->inspect_x - b->x, a->inspect_y - b->y) <=
+                b->radius + 2 * a->sheet.width_mm / a->sheet.w) {
+                a->inspect_x = b->x;
+                a->inspect_y = b->y;
+                a->inspect_span = fmax(1.5, 4 * b->radius);
+                break;
+            }
+        }
+        a->inspect = 2;
+        a->view_angle = 16;
+        a->inspect_refresh = true;
+        a->view_azimuth = 0;
+        a->accum = 0;
+        return;
+    }
     if (!lc_encode(&a->sheet, &a->pending))
         return;
     a->advance_ticks = 0;
@@ -111,7 +134,8 @@ static void touch(Studio *a, const SDL_TouchFingerEvent *f) {
         a->fy[i] = y;
         a->active_contacts++;
         if (i == 0) {
-            a->touch_ui = (a->mobile && a->drawer) || a->menu || !inside(a->board, x, y);
+            a->touch_ui =
+                a->inspect == 2 || (a->mobile && a->drawer) || a->menu || !inside(a->board, x, y);
             a->touch_scroll = false;
             a->touch_start_y = a->touch_last_y = y;
             a->force = -1;
@@ -136,7 +160,7 @@ static void touch(Studio *a, const SDL_TouchFingerEvent *f) {
                 a->touch_scroll = true;
             } else if (!a->nav && !a->touch_scroll)
                 move(a, x, y, instant(f->timestamp));
-            else if (a->nav && a->active_contacts == 2) {
+            else if (a->nav && !a->inspect && a->active_contacts == 2) {
                 float d = fmaxf(1, hypotf(a->fx[0] - a->fx[1], a->fy[0] - a->fy[1]));
                 float mx = (a->fx[0] + a->fx[1]) * .5f, my = (a->fy[0] + a->fy[1]) * .5f;
                 zoom_at(a, a->mid_x, a->mid_y, d / a->pinch);
@@ -163,12 +187,18 @@ static void touch(Studio *a, const SDL_TouchFingerEvent *f) {
     }
 }
 void lc_advance(Studio *a, double seconds) {
+    if (a->inspect)
+        return;
     if (a->advance_ticks) {
         Uint64 start = SDL_GetTicksNS();
         do {
-            if (a->advance_ticks >= LC_HZ && a->sheet.film.count && lc_rect_empty(a->sheet.active)) {
-                lc_advance_seconds(&a->sheet, 1);
-                a->advance_ticks -= LC_HZ;
+            if (a->advance_ticks >= LC_HZ && (a->sheet.oil.count || a->sheet.film.count) &&
+                !a->sheet.beads.count && lc_rect_empty(a->sheet.active)) {
+                unsigned step = a->sheet.oil.count && !a->sheet.film.count && !a->sheet.oil.mobile
+                                    ? SDL_min(300u, a->advance_ticks / LC_HZ)
+                                    : 1;
+                lc_advance_seconds(&a->sheet, step);
+                a->advance_ticks -= step * LC_HZ;
             } else {
                 lc_step(&a->sheet);
                 a->advance_ticks--;
@@ -186,7 +216,8 @@ void lc_advance(Studio *a, double seconds) {
         if (a->dragging && !a->move_cap && !a->drop_stroke && a->idle_seconds >= 1. / LC_HZ)
             lc_mark(&a->sheet, a->last_x, a->last_y, pressure(a), a->tilt, 1. / LC_HZ, 0);
         a->idle_seconds += 1. / LC_HZ;
-        if (a->sheet.film.count || !lc_rect_empty(a->sheet.active))
+        if (a->sheet.oil.count || a->sheet.beads.count || a->sheet.film.count ||
+            !lc_rect_empty(a->sheet.active))
             a->modified = true;
         lc_step(&a->sheet);
         a->accum -= 1. / LC_HZ;
@@ -213,7 +244,7 @@ static void key(Studio *a, const SDL_KeyboardEvent *k) {
         if (k->key == keys[i])
             nk_input_key(&a->nk, nkkeys[i], down);
     if (k->key == SDLK_ESCAPE && down) {
-        a->menu = a->drawer = a->move_cap = a->drop_next = 0;
+        a->inspect = a->kit_menu = a->menu = a->drawer = a->move_cap = a->drop_next = 0;
         finish(a, 0, 0, true);
     }
 }
@@ -256,7 +287,8 @@ void lc_event(Studio *a, const SDL_Event *e) {
             move(a, e->motion.x, e->motion.y, instant(e->motion.timestamp));
         break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (inside(a->board, e->wheel.mouse_x, e->wheel.mouse_y) && !a->drawer && !a->menu)
+        if (!a->inspect && inside(a->board, e->wheel.mouse_x, e->wheel.mouse_y) && !a->drawer &&
+            !a->menu)
             zoom_at(a, e->wheel.mouse_x, e->wheel.mouse_y, powf(1.12f, e->wheel.y));
         else
             nk_input_scroll(&a->nk, nk_vec2(e->wheel.x, e->wheel.y));

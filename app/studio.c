@@ -122,6 +122,8 @@ void lc_layout(Studio *a, int w, int h) {
 }
 void lc_select(Studio *a, int g, int i) {
     if (lc_choose(a->pack, &a->sheet.settings, g, i)) {
+        if (g == LC_PAPER)
+            lc_full_dirty(&a->sheet);
         if (g == LC_INK || (g == LC_NIB && a->sheet.settings.medium))
             load_color(&a->sheet);
         a->modified = true;
@@ -134,8 +136,11 @@ bool lc_edit(Studio *a, int k, double value) {
         message(a, "Value outside the supported range.");
         return false;
     }
+    if (k == LC_WEAVE_MM)
+        lc_full_dirty(&a->sheet);
     if (k == LC_CONCENTRATION || (k >= LC_FLAKE_LOAD && k <= LC_FLAKE_SPREAD) ||
         (a->sheet.settings.medium == LC_ACRYLIC && k >= LC_SOLIDS && k <= LC_FINISH) ||
+        (a->sheet.settings.medium == LC_OIL && k >= LC_OIL_BINDER && k <= LC_SOLVENT_MIN) ||
         (a->sheet.settings.medium &&
          (k == LC_LIFTABLE || k == LC_GRANULATION || (k >= LC_KR && k <= LC_SB))))
         load_color(&a->sheet);
@@ -178,6 +183,8 @@ bool lc_file_load(Studio *a, LcFile type, const char *path) {
                 a->accum = 0;
                 a->dragging = false;
                 a->modified = false;
+                a->inspect = 0;
+                a->kit_menu = false;
                 a->number_for = -1;
                 lc_update_view(a);
                 message(a, "Wet sheet reopened");
@@ -261,19 +268,40 @@ bool lc_action(Studio *a, const char *action) {
             lc_step(s);
         a->modified = true;
         message(a, "Advanced one second");
-    } else if (!strcmp(action, "minute") || !strcmp(action, "ten-minutes") ||
-               !strcmp(action, "stop-time")) {
-        a->advance_ticks =
-            !strcmp(action, "stop-time") ? 0 : LC_HZ * (!strcmp(action, "minute") ? 60 : 600);
+    } else if (!strcmp(action, "hour") || !strcmp(action, "day") || !strcmp(action, "minute") ||
+               !strcmp(action, "ten-minutes") || !strcmp(action, "stop-time")) {
+        a->advance_ticks = !strcmp(action, "stop-time") ? 0
+                                                        : LC_HZ * (!strcmp(action, "hour")     ? 3600
+                                                                   : !strcmp(action, "day")    ? 86400
+                                                                   : !strcmp(action, "minute") ? 60
+                                                                                               : 600);
         message(a, a->advance_ticks ? "Advancing the painting clock" : "Time advance stopped");
+    } else if (!strcmp(action, "inspect")) {
+        a->inspect = 1;
+        a->advance_ticks = 0;
+        a->drawer = a->menu = a->move_cap = a->drop_next = 0;
+        message(a, "Tap the bead or ridge to inspect its surface");
+    } else if (!strcmp(action, "back-to-sheet")) {
+        a->inspect = 0;
+        a->accum = 0;
+        message(a, "Ready to paint");
+    } else if (!strcmp(action, "drop-study")) {
+        int paper = lc_find_preset(a->pack, LC_PAPER, "sized-writing");
+        if (paper < 0 || !lc_action(a, "pen"))
+            return false;
+        lc_select(a, LC_PAPER, paper);
+        a->drawer = 0;
+        message(a, "Hold the nib still on the hard-sized sheet to grow a bead");
     } else if (!strcmp(action, "drop")) {
         a->drop_next = !a->drop_next;
         a->move_cap = false;
         a->drawer = false;
         message(a, a->drop_next ? "Tap the sheet to add a water drop" : "Ready to paint");
-    } else if (!strcmp(action, "switch-kit") || !strcmp(action, "acrylic") ||
+    } else if (!strcmp(action, "switch-kit") || !strcmp(action, "oil") || !strcmp(action, "acrylic") ||
                !strcmp(action, "watercolor") || !strcmp(action, "pen")) {
-        LcMedium next = !strcmp(action, "acrylic")                      ? LC_ACRYLIC
+        a->kit_menu = false;
+        LcMedium next = !strcmp(action, "oil")                          ? LC_OIL
+                        : !strcmp(action, "acrylic")                    ? LC_ACRYLIC
                         : !strcmp(action, "watercolor")                 ? LC_WATERCOLOR
                         : !strcmp(action, "pen") || v->medium != LC_PEN ? LC_PEN
                                                                         : LC_WATERCOLOR;
@@ -286,9 +314,10 @@ bool lc_action(Studio *a, const char *action) {
         lc_select(a, LC_INK, color);
         a->more_supplies = false;
         a->param = -1;
-        message(a, next == LC_ACRYLIC ? "Brush loaded with acrylic"
-                   : v->medium        ? "Brush loaded with watercolor"
-                                      : "Fountain pen ready");
+        message(a, next == LC_OIL       ? "Brush loaded with oil paint"
+                   : next == LC_ACRYLIC ? "Brush loaded with acrylic"
+                   : v->medium          ? "Brush loaded with watercolor"
+                                        : "Fountain pen ready");
     } else if (!strcmp(action, "paint") || !strcmp(action, "water") || !strcmp(action, "lift") ||
                !strcmp(action, "rinse")) {
         LcBrushLoad mode = !strcmp(action, "paint")   ? LC_LOAD_PAINT
@@ -299,7 +328,9 @@ bool lc_action(Studio *a, const char *action) {
         a->modified = true;
         const char *names[] = {"Brush loaded with color", "Brush loaded with clean water",
                                "Damp brush ready to lift", "Brush rinsed"};
-        message(a, names[mode]);
+        message(a, v->medium == LC_OIL && mode == LC_LOAD_WATER  ? "Brush loaded with thinner"
+                   : v->medium == LC_OIL && mode == LC_LOAD_LIFT ? "Dry brush ready to lift"
+                                                                 : names[mode]);
     } else if (!strcmp(action, "refill")) {
         lc_refill(s);
         a->modified = true;

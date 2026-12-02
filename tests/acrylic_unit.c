@@ -247,7 +247,7 @@ static void tools_and_documents(void) {
     LcBytes a = {0};
     CHECK(lc_encode(&s, &a));
     size_t settings = 8 + field32(a.data + 4);
-    size_t brush = settings + 4 + 8 * (LC_PARAMS - LC_SOLIDS), count = brush + 128 + 64;
+    size_t brush = settings + 4 + 8 * (LC_OIL_BINDER - LC_SOLIDS), count = brush + 128 + 64;
     reject_field(&s, &a, 4);
     reject_field(&s, &a, settings);
     reject_field(&s, &a, settings + 8);

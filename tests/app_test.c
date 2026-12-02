@@ -193,29 +193,38 @@ static int paint_session(Studio *a) {
     draw(a);
     return 0;
 }
-static int acrylic_relief(Studio *a) {
+static int relief_reversal(Studio *a, bool oil) {
     LcSheet *s = &a->sheet;
     lc_destroy(s);
     REQUIRE(lc_init(s, 48, 32, 24));
-    lc_choose(a->pack, &s->settings, LC_NIB, lc_find_preset(a->pack, LC_NIB, "filbert"));
-    lc_choose(a->pack, &s->settings, LC_INK, lc_find_preset(a->pack, LC_INK, "oxide-red"));
-    lc_choose(a->pack, &s->settings, LC_PAPER, lc_find_preset(a->pack, LC_PAPER, "gesso-board"));
+    lc_choose(a->pack, &s->settings, LC_NIB,
+              lc_find_preset(a->pack, LC_NIB, oil ? "hog-bristle" : "filbert"));
+    lc_choose(a->pack, &s->settings, LC_INK,
+              lc_find_preset(a->pack, LC_INK, oil ? "oil-earth" : "oxide-red"));
+    lc_choose(a->pack, &s->settings, LC_PAPER,
+              lc_find_preset(a->pack, LC_PAPER, oil ? "primed-canvas" : "gesso-board"));
     s->settings.v[LC_CAP_HEIGHT] = 0;
     s->settings.v[LC_ELEVATION] = 16;
     lc_load_brush(s, LC_LOAD_PAINT);
     /* The raised rectangular drawdown has two opposite edges under the same lamp. */
     for (int y = 10; y < 18; y++)
         for (int x = 17; x <= 28; x++) {
+            if (oil) {
+                int site = y * s->w + x;
+                LcOilMix m = s->oil.brush;
+                lc_oil_contact(s, site, site, &m, .3048 * .25 / lc_oil_volume(&m), 0, 0, 0);
+                continue;
+            }
             LcAcrylicMix load = s->film.brush;
             lc_acrylic_contact(s, y * s->w + x, &load, .3048 * .25 / lc_acrylic_volume(&load), 0, 0);
         }
     a->output = 480;
     int red[2][2];
     char path[1280];
-    double original = lc_balance(s).polymer;
+    double original = oil ? lc_balance(s).oil.binder : lc_balance(s).polymer;
     for (int view = 0; view < 2; view++) {
         s->settings.v[LC_LAMP] = view ? 180 : 0;
-        snprintf(path, sizeof path, "%sacrylic-ridge-%d.png", a->user, view);
+        snprintf(path, sizeof path, "%s%s-ridge-%d.png", a->user, oil ? "oil" : "acrylic", view);
         REQUIRE(lc_render_png(a, path, true));
         SDL_Surface *im = SDL_LoadPNG(path);
         REQUIRE(im);
@@ -228,10 +237,10 @@ static int acrylic_relief(Studio *a) {
         }
         SDL_DestroySurface(im);
     }
-    printf("Acrylic ridge left/right red: %d/%d and %d/%d after lamp reversal.\n", red[0][0], red[0][1],
-           red[1][0], red[1][1]);
+    printf("%s ridge left/right red: %d/%d and %d/%d after lamp reversal.\n", oil ? "Oil" : "Acrylic",
+           red[0][0], red[0][1], red[1][0], red[1][1]);
     REQUIRE((red[0][0] - red[0][1]) * (red[1][0] - red[1][1]) < -100);
-    REQUIRE(s->tick == 0 && original == lc_balance(s).polymer);
+    REQUIRE(s->tick == 0 && original == (oil ? lc_balance(s).oil.binder : lc_balance(s).polymer));
     return 0;
 }
 static int acrylic_session(Studio *a) {
@@ -252,6 +261,9 @@ static int acrylic_session(Studio *a) {
                           mouse(SDL_EVENT_MOUSE_BUTTON_UP, x + 55, y + 6)};
     batch(a, stroke, 3);
     REQUIRE(a->sheet.film.count && a->history.nu == 1);
+    REQUIRE(click(a, "Inspect surface"));
+    tap(a, x + 27, y + 3);
+    REQUIRE(a->inspect == 2 && click(a, "Side section") && click(a, "Return to sheet"));
     REQUIRE(click(a, "Undo") && !a->sheet.film.count && click(a, "Redo") && a->sheet.film.count);
     REQUIRE(click(a, "Advance 1 min"));
     while (a->advance_ticks)
@@ -280,10 +292,84 @@ static int acrylic_session(Studio *a) {
     REQUIRE(im && im->w == a->output);
     SDL_DestroySurface(im);
     draw(a);
-    REQUIRE(!acrylic_relief(a));
+    REQUIRE(!relief_reversal(a, false));
     draw(a);
     REQUIRE(click(a, "Watercolor") && a->sheet.settings.medium == LC_WATERCOLOR);
     REQUIRE(click(a, "Fountain pen") && a->sheet.settings.medium == LC_PEN);
+    return 0;
+}
+static int oil_and_bead_session(Studio *a) {
+    lc_history_clear(&a->history);
+    lc_destroy(&a->sheet);
+    REQUIRE(lc_init(&a->sheet, 96, 64, 48));
+    a->inspect = a->kit_menu = a->more_supplies = a->advanced = a->menu = a->drawer = a->touch_mode = 0;
+    a->zoom = 1;
+    a->pan_x = a->pan_y = 0;
+    lc_layout(a, 1160, 900);
+    draw(a);
+    REQUIRE(click(a, "Media") && a->kit_menu && click(a, "Oil") && a->sheet.settings.medium == LC_OIL);
+    REQUIRE(click(a, "Primed canvas") && click(a, "Oil filbert"));
+    a->sheet.paused = true;
+    float x = a->paper.x + a->paper.w * .40f, y = a->paper.y + a->paper.h * .48f;
+    SDL_Event stroke[] = {mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y),
+                          mouse(SDL_EVENT_MOUSE_MOTION, x + 58, y),
+                          mouse(SDL_EVENT_MOUSE_BUTTON_UP, x + 58, y)};
+    batch(a, stroke, 3);
+    REQUIRE(a->sheet.oil.count && click(a, "Undo") && !a->sheet.oil.count && click(a, "Redo") &&
+            a->sheet.oil.count);
+    REQUIRE(click(a, "Dry brush"));
+    tap(a, x + 8, y);
+    REQUIRE(a->sheet.oil.brush.binder > 0);
+    REQUIRE(click(a, "Thinner") && a->sheet.oil.brush.solvent > 0 && click(a, "Wipe brush") &&
+            !lc_oil_volume(&a->sheet.oil.brush));
+    REQUIRE(click(a, "Red earth") && click(a, "Hog bristle"));
+    batch(a, stroke, 3);
+    REQUIRE(click(a, "Advance 1 hour"));
+    while (a->advance_ticks)
+        lc_advance(a, 1. / 60);
+    REQUIRE(a->sheet.tick == 3600 * LC_HZ);
+    draw(a);
+    REQUIRE(click(a, "Advance 1 day"));
+    while (a->advance_ticks)
+        lc_advance(a, 1. / 60);
+    REQUIRE(a->sheet.oil.absorbed_oxygen > 0 && lc_action(a, "save") && lc_action(a, "reopen"));
+    REQUIRE(a->sheet.tick == 90000 * LC_HZ && a->sheet.paused);
+    draw(a);
+    REQUIRE(click(a, "Inspect surface") && a->inspect == 1);
+    tap(a, x + 30, y);
+    REQUIRE(a->inspect == 2);
+    uint64_t time = a->sheet.tick;
+    double h = lc_surface_height(&a->sheet, a->inspect_x, a->inspect_y);
+    REQUIRE(h > 0 && click(a, "Side section") && click(a, "Rotate lamp") && click(a, "Rotate view"));
+    lc_advance(a, 2);
+    REQUIRE(a->sheet.tick == time && lc_surface_height(&a->sheet, a->inspect_x, a->inspect_y) == h);
+    REQUIRE(click(a, "Oblique view") && click(a, "Zoom in") && click(a, "Zoom out") &&
+            click(a, "Return to sheet"));
+    REQUIRE(click(a, "Advanced settings  +") && click(a, "Paint"));
+    a->param = LC_OIL_YIELD;
+    draw(a);
+    REQUIRE(lc_edit(a, LC_OIL_YIELD, 14));
+    REQUIRE(fabs(a->sheet.oil.brush.yield / a->sheet.oil.brush.binder - 14) < 1e-9);
+    a->advanced = false;
+    draw(a);
+    REQUIRE(click(a, "Fountain pen") && click(a, "Ink drop study"));
+    a->sheet.paused = false;
+    SDL_Event down = mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
+    batch(a, &down, 1);
+    for (int q = 0; q < 45; q++)
+        lc_advance(a, 1. / 30);
+    SDL_Event up = mouse(SDL_EVENT_MOUSE_BUTTON_UP, x, y);
+    batch(a, &up, 1);
+    REQUIRE(a->sheet.beads.count && click(a, "Inspect surface"));
+    tap(a, x, y);
+    REQUIRE(a->inspect == 2 && click(a, "Side section"));
+    LcBead bead = a->sheet.beads.items[0];
+    time = a->sheet.tick;
+    lc_advance(a, 1);
+    REQUIRE(a->sheet.tick == time && bead.water == a->sheet.beads.items[0].water);
+    REQUIRE(click(a, "Return to sheet") && lc_action(a, "save") && lc_action(a, "reopen") &&
+            a->sheet.beads.count && a->sheet.oil.count);
+    REQUIRE(!relief_reversal(a, true));
     return 0;
 }
 static int game(Studio *a) {
@@ -367,6 +453,7 @@ static int game(Studio *a) {
     lc_free_bytes(&after);
     REQUIRE(!paint_session(a));
     REQUIRE(!acrylic_session(a));
+    REQUIRE(!oil_and_bead_session(a));
     REQUIRE(!shimmer_render(a));
     puts("Native writing session passed, including wet state, shadow placement, pinch rollback and "
          "PNGs.");
@@ -637,6 +724,7 @@ static int components(Studio *a) {
     lc_select(a, LC_INK, 0);
     REQUIRE(!paint_session(a));
     REQUIRE(!acrylic_session(a));
+    REQUIRE(!oil_and_bead_session(a));
     e.type = SDL_EVENT_QUIT;
     batch(a, &e, 1);
     REQUIRE(a->quit);
@@ -657,10 +745,12 @@ static int benchmark(Studio *a) {
         SDL_SetWindowSize(a->window, width, height);
         SDL_SyncWindow(a->window);
         lc_layout(a, width, height);
-        for (int scene = 0; scene < 6; scene++) {
+        for (int scene = 0; scene < 8; scene++) {
             bool stress = (scene % 2) != 0;
             REQUIRE(lc_bench_seed(&a->sheet, n, stress));
-            if (scene >= 4)
+            if (scene >= 6)
+                REQUIRE(lc_bench_oil(&a->sheet, a->builtin));
+            else if (scene >= 4)
                 REQUIRE(lc_bench_acrylic(&a->sheet, a->builtin));
             else if (scene >= 2)
                 REQUIRE(lc_bench_watercolor(&a->sheet, a->builtin));
@@ -679,7 +769,8 @@ static int benchmark(Studio *a) {
             printf("medium=%s scene=%s output=%d grid=%dx%d viewport=%dx%d ticks=%llu p50=%.3f ms "
                    "p95=%.3f ms "
                    "p99=%.3f ms\n",
-                   scene >= 4   ? "acrylic"
+                   scene >= 6   ? "oil"
+                   : scene >= 4 ? "acrylic"
                    : scene >= 2 ? "watercolor"
                                 : "ink",
                    stress ? "whole-sheet" : "10-percent", a->output, n, a->sheet.h, width, height,
@@ -706,5 +797,8 @@ int lc_app_test(Studio *a, const char *mode, void (*run_frame)(void *)) {
         run_frame(NULL);
     }
     cleanup(a);
+    /* The test owns its storage. The normal shutdown must leave it clear for the next replay. */
+    a->modified = false;
+    a->sheet.paused = true;
     return rc;
 }

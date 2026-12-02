@@ -115,9 +115,10 @@ static void header(Studio *a) {
         pos(n, 235, 16, 165, 27);
         font(a, a->small);
         nk_label_colored(n,
-                         a->sheet.settings.medium == LC_ACRYLIC ? "ACRYLIC STUDIO"
-                         : a->sheet.settings.medium             ? "WATERCOLOR STUDIO"
-                                                                : "FOUNTAIN PEN STUDIO",
+                         a->sheet.settings.medium == LC_OIL       ? "OIL STUDIO"
+                         : a->sheet.settings.medium == LC_ACRYLIC ? "ACRYLIC STUDIO"
+                         : a->sheet.settings.medium               ? "WATERCOLOR STUDIO"
+                                                                  : "FOUNTAIN PEN STUDIO",
                          NK_TEXT_LEFT, rgb(186, 202, 177));
     }
     nk_layout_space_end(n);
@@ -146,6 +147,10 @@ static void sample(Studio *a) {
     if (a->sheet.settings.medium == LC_ACRYLIC) {
         const struct nk_color body[] = {rgb(160, 63, 46), rgb(61, 94, 164), rgb(177, 134, 54)};
         ink = body[a->sheet.settings.ink];
+    }
+    if (a->sheet.settings.medium == LC_OIL) {
+        const struct nk_color oils[] = {rgb(55, 70, 152), rgb(158, 69, 48), rgb(225, 225, 220)};
+        ink = oils[a->sheet.settings.ink];
     }
     float weight =
         (float)a->sheet.settings.v[a->sheet.settings.medium ? LC_BRUSH_WIDTH : LC_TIP] * 1.8f + 1;
@@ -195,8 +200,12 @@ static const char *source_note(Studio *a, int k) {
     if (strcmp(a->pack->id, "studio"))
         return "Defined by local pack";
     if (k >= LC_KR && k <= LC_SB)
-        return s->medium == LC_ACRYLIC ? "Estimated acrylic pigment optics"
-                                       : "Curtis Fig. 5, synthetic reference";
+        return s->medium == LC_OIL       ? "Estimated oil pigment optics"
+               : s->medium == LC_ACRYLIC ? "Estimated acrylic pigment optics"
+                                         : "Curtis Fig. 5, synthetic reference";
+    if (k == LC_OIL_BINDER || k == LC_OIL_YIELD || k == LC_OIL_DAYS)
+        return !strcmp(s->ids[1], "oil-ultramarine") ? "Ranquet et al., ultramarine study"
+                                                     : "Estimated oil formulation";
     if (k == LC_MFFT)
         return "Estimated from 10 C application guidance";
     if (k == LC_PAINT_VISC)
@@ -212,11 +221,17 @@ static bool relevant(const Studio *a, int k) {
     if (k < 0 || (int)lc_parameters[k].group != a->group)
         return false;
     bool brush = a->sheet.settings.medium;
+    if (k >= LC_ADVANCING)
+        return !brush;
+    if (k == LC_WEAVE_MM)
+        return true;
+    if (k >= LC_OIL_BINDER)
+        return a->sheet.settings.medium == LC_OIL;
     if (k >= LC_GROUND_R)
         return true;
     if (k >= LC_SOLIDS)
         return a->sheet.settings.medium == LC_ACRYLIC;
-    if (a->sheet.settings.medium == LC_ACRYLIC &&
+    if (a->sheet.settings.medium >= LC_ACRYLIC &&
         (k == LC_LIFTABLE || k == LC_GRANULATION || k == LC_VISCOSITY || k == LC_ACTIVITY ||
          k == LC_CONCENTRATION))
         return false;
@@ -352,10 +367,12 @@ static void tools_panel(Studio *a) {
     LcMedium second = brush ? LC_PEN : LC_WATERCOLOR;
     nk_layout_row_begin(n, NK_DYNAMIC, 42, 3);
     nk_layout_row_push(n, .30f);
-    nk_label(n, acrylic ? "Acrylic" : brush ? "Wash" : "Ink", NK_TEXT_LEFT);
+    bool oil = medium == LC_OIL;
     font(a, a->body);
-    const char *names[] = {"Fountain pen", "Watercolor", "Acrylic"};
-    const char *actions[] = {"pen", "watercolor", "acrylic"};
+    if (button(a, "Media", a->kit_menu, false))
+        a->kit_menu = !a->kit_menu;
+    const char *names[] = {"Fountain pen", "Watercolor", "Acrylic", "Oil"};
+    const char *actions[] = {"pen", "watercolor", "acrylic", "oil"};
     LcMedium alternatives[] = {first, second};
     for (int k = 0; k < 2; k++) {
         LcMedium target = alternatives[k];
@@ -367,35 +384,45 @@ static void tools_panel(Studio *a) {
             nk_spacing(n, 1);
     }
     nk_layout_row_end(n);
+    if (a->kit_menu) {
+        nk_layout_row_dynamic(n, 34, 2);
+        for (int k = 0; k < LC_MEDIA; k++)
+            if (lc_first_preset(a->pack, LC_NIB, (LcMedium)k) >= 0 &&
+                button(a, names[k], medium == (LcMedium)k, false))
+                lc_action(a, actions[k]);
+    }
     sample(a);
     choices(a, 0, brush ? "BRUSH" : "NIB");
-    choices(a, 1, acrylic ? "ACRYLIC PAINT" : brush ? "WATERCOLOR" : "INK");
-    choices(a, 2, acrylic ? "GROUND" : "PAPER");
+    choices(a, 1, oil ? "OIL PAINT" : acrylic ? "ACRYLIC PAINT" : brush ? "WATERCOLOR" : "INK");
+    choices(a, 2, oil ? "CANVAS" : acrylic ? "GROUND" : "PAPER");
     if (brush) {
         char load[80];
         snprintf(load, sizeof load, "BRUSH LOAD   %.1f / %.0f uL",
-                 acrylic ? lc_acrylic_volume(&a->sheet.film.brush) : a->sheet.tools.water,
+                 oil       ? lc_oil_volume(&a->sheet.oil.brush)
+                 : acrylic ? lc_acrylic_volume(&a->sheet.film.brush)
+                           : a->sheet.tools.water,
                  a->sheet.settings.v[LC_BRUSH_CAP]);
         section(a, load);
         nk_layout_row_dynamic(n, 32, 2);
-        const char *labels[] = {"Load paint", "Clean water", "Damp lift", "Rinse"};
+        const char *labels[] = {"Load paint", oil ? "Thinner" : "Clean water",
+                                oil ? "Dry brush" : "Damp lift", oil ? "Wipe brush" : "Rinse"};
         const char *actions[] = {"paint", "water", "lift", "rinse"};
         for (int i = 0; i < 4; i++)
             if (button(a, labels[i], (int)a->sheet.tools.mode == i, false))
                 lc_action(a, actions[i]);
         nk_layout_row_dynamic(n, 30, 1);
-        if (button(a, "Water drop", a->drop_next, false))
+        if (!oil && button(a, "Water drop", a->drop_next, false))
             lc_action(a, "drop");
-        if (acrylic) {
+        if (acrylic || oil) {
             if (a->advance_ticks) {
                 if (button(a, "Stop advancing time", false, false))
                     lc_action(a, "stop-time");
             } else {
                 nk_layout_row_dynamic(n, 30, 2);
-                if (button(a, "Advance 1 min", false, false))
-                    lc_action(a, "minute");
-                if (button(a, "Advance 10 min", false, false))
-                    lc_action(a, "ten-minutes");
+                if (button(a, oil ? "Advance 1 hour" : "Advance 1 min", false, false))
+                    lc_action(a, oil ? "hour" : "minute");
+                if (button(a, oil ? "Advance 1 day" : "Advance 10 min", false, false))
+                    lc_action(a, oil ? "day" : "ten-minutes");
             }
         }
     } else {
@@ -422,6 +449,12 @@ static void tools_panel(Studio *a) {
                    false, false))
             a->more_supplies = !a->more_supplies;
     }
+    nk_layout_row_dynamic(n, 34, brush ? 1 : 2);
+    if (button(a, "Inspect surface", a->inspect != 0, false))
+        lc_action(a, "inspect");
+    if (!brush && lc_find_preset(a->pack, LC_PAPER, "sized-writing") >= 0 &&
+        button(a, "Ink drop study", false, false))
+        lc_action(a, "drop-study");
     nk_end(n);
     n->style.window.padding = nk_vec2(0, 0);
 }
@@ -491,12 +524,107 @@ static void files(Studio *a) {
     nk_end(n);
     n->style.window.padding = nk_vec2(0, 0);
 }
+static struct nk_color section_color(const LcSheet *s, double x, double y, double light) {
+    int i = (int)SDL_clamp(floor(x * s->w / s->width_mm), 0, s->w - 1);
+    int j = (int)SDL_clamp(floor(y * s->w / s->width_mm), 0, s->h - 1);
+    unsigned char ink[4];
+    lc_ink_sample(s, i, j, x, y, ink);
+    return rgb((int)SDL_clamp(ink[0] * s->settings.v[LC_GROUND_R] * light, 0, 255),
+               (int)SDL_clamp(ink[1] * s->settings.v[LC_GROUND_G] * light, 0, 255),
+               (int)SDL_clamp(ink[2] * s->settings.v[LC_GROUND_B] * light, 0, 255));
+}
+static void surface_inspector(Studio *a) {
+    struct nk_context *n = &a->nk;
+    const LcSheet *s = &a->sheet;
+    n->style.window.padding = nk_vec2(16, 12);
+    panel(a, "surface-inspection", nk_rect(0, 0, (float)a->w, (float)a->h), paper(), 0);
+    nk_layout_row_dynamic(n, 38, 2);
+    font(a, a->title);
+    nk_label(n, "Surface inspection", NK_TEXT_LEFT);
+    font(a, a->body);
+    if (button(a, "Return to sheet", false, false))
+        lc_action(a, "back-to-sheet");
+    const LcBead *bead = NULL;
+    for (unsigned i = 0; i < s->beads.count; i++)
+        if (lc_bead_height(&s->beads.items[i], a->inspect_x, a->inspect_y) > 0) {
+            bead = &s->beads.items[i];
+            break;
+        }
+    double span = a->inspect_span, yaw = a->view_azimuth * .017453292519943295, cy = cos(yaw),
+           sy = sin(yaw);
+    char info[150];
+    if (bead)
+        snprintf(info, sizeof info,
+                 "Ink bead   %.3f uL   |   %.3f mm high   |   %.3f mm wide   |   %.1f deg", bead->water,
+                 bead->height, 2 * bead->radius,
+                 2 * atan(bead->height / bead->radius) * 57.29577951308232);
+    else
+        snprintf(info, sizeof info, "Surface at the selected point   %.3f mm above the sheet datum",
+                 lc_surface_height(s, a->inspect_x, a->inspect_y));
+    nk_layout_row_dynamic(n, 42, 1);
+    nk_label_wrap(n, info);
+    struct nk_rect r;
+    nk_layout_row_dynamic(n, (float)SDL_clamp(a->h * .48, 110, 440), 1);
+    nk_widget(&r, n);
+    struct nk_command_buffer *c = nk_window_get_canvas(n);
+    nk_fill_rect(c, r, 4, rgb(230, 228, 216));
+    double scale = fmin((r.w - 24) / span,
+                        (r.h - 18) / (.6 * span + lc_surface_height(s, a->inspect_x, a->inspect_y)));
+    a->inspect_plot = (Box){r.x, r.y, r.w, r.h};
+    a->inspect_scale = scale;
+    if (a->view_angle == 0) {
+        double cx = r.x + r.w / 2, baseline = r.y + r.h * .78;
+        nk_stroke_line(c, (float)(cx - span * scale * .5), (float)baseline,
+                       (float)(cx + span * scale * .5), (float)baseline, 1, quiet());
+        struct nk_vec2 prev = nk_vec2(0, 0);
+        for (int j = 0; j <= 96; j++) {
+            double u = span * ((double)j / 96 - .5), x = a->inspect_x + u * cy,
+                   y = a->inspect_y + u * sy;
+            struct nk_vec2 p = nk_vec2((float)(cx + u * scale),
+                                       (float)(baseline - scale * lc_surface_height(s, x, y)));
+            if (j) {
+                struct nk_color col = section_color(s, x, y, .83);
+                nk_fill_triangle(c, prev.x, prev.y, p.x, p.y, p.x, (float)baseline, col);
+                nk_fill_triangle(c, prev.x, prev.y, p.x, (float)baseline, prev.x, (float)baseline, col);
+                nk_stroke_line(c, prev.x, prev.y, p.x, p.y, 1.7f, forest());
+            }
+            prev = p;
+        }
+    }
+    snprintf(info, sizeof info,
+             "Field %.2f mm   |   True scale   |   View %.0f deg   |   Lamp %.0f deg", span,
+             a->view_angle, s->settings.v[LC_LAMP]);
+    nk_layout_row_dynamic(n, 38, 1);
+    nk_label_wrap(n, info);
+    nk_layout_row_dynamic(n, 38, 2);
+    if (button(a, "Side section", a->view_angle == 0, false))
+        a->view_angle = 0;
+    if (button(a, "Oblique view", a->view_angle != 0, false))
+        a->view_angle = a->view_angle >= 36 ? 16 : a->view_angle + 18;
+    if (button(a, "Rotate view", false, false))
+        a->view_azimuth = fmod(a->view_azimuth + 45, 360);
+    if (button(a, "Rotate lamp", false, false)) {
+        double next = s->settings.v[LC_LAMP] + 45;
+        a->sheet.settings.v[LC_LAMP] = next > 180 ? next - 360 : next;
+        a->modified = true;
+    }
+    if (button(a, "Zoom in", false, false))
+        a->inspect_span = fmax(.5, span / 1.5);
+    if (button(a, "Zoom out", false, false))
+        a->inspect_span = fmin(40, span * 1.5);
+    nk_end(n);
+    n->style.window.padding = nk_vec2(0, 0);
+}
 void lc_ui(Studio *a) {
 #ifdef LC_TEST_DRIVER
     a->control_count = 0;
 #endif
     struct nk_context *n = &a->nk;
     theme(a);
+    if (a->inspect == 2) {
+        surface_inspector(a);
+        return;
+    }
     Box b = a->board;
     panel(a, "board", nk_rect(b.x, b.y, b.w, b.h), rgb(189, 182, 168),
           NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT);

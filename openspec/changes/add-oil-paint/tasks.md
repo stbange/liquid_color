@@ -1,13 +1,15 @@
 ## 1. Material, support and contact
 
-- [ ] 1.1 Gather published rheology, leveling and cure evidence for a named formulation and stated film thicknesses. Assign units, applicability and provenance to preset parameters.
-- [ ] 1.2 Register primed canvas, an oil paint, a stiff bristle brush and an oil filbert as loose content. Expose brush drag, viscosity/yield response, solvent and curing parameters where supported.
-- [ ] 1.3 Add film volume, pigment and binder transport, contact displacement, wet pickup and leveling. Unit-test known volumes, equilibrium, positive state and refinement of a ridge profile.
-- [ ] 1.4 Compare a loaded stroke, a crossing wet stroke and a resting ridge with reference profiles and transfer measurements. Render pigment color, gloss and raking-light relief.
+- [x] 1.1 Gather published rheology, brushstroke roughness and curing data for 32 vol% ultramarine in linseed oil. Record film thickness, units and provenance for each preset property. [Reference and uncertainties](../../../docs/oil-bench.md)
+- [x] 1.2 Register primed canvas, three oils, hog bristle and an oil filbert as loose content. Expose brush drag, rheology, solvent and curing properties in Advanced.
+- [x] 1.3 Add film volume, pigment and binder transport, contact displacement, wet pickup and leveling. Test known volumes, equilibrium, positive state and refinement of a ridge profile.
+- [x] 1.4 Compare a loaded track with the published roughness scale. Record crossing color and brush transfer, low-yield slump and a resting ridge. Render pigment color, changing gloss and raking-light relief.
+- [ ] 1.5 Obtain a matched instrumented series for wet cross-stroke pickup and low-yield slump. Current transfer and rest fixtures are quantitative simulation predictions.
 
 ## 2. Curing and release
 
-- [ ] 2.1 Implement and separately account for volatile solvent loss and oxygen-dependent binder kinetics. Check thin and thick deposits and preserve the calibrated temperature range.
-- [ ] 2.2 Measure pickup at prescribed cure states. Check that pause, advance-time, undo and save/reopen recover the correct physical age and oil composition.
-- [ ] 2.3 Extend the versioned project reader/writer and old-file fixtures. Replay the impasto study on native and web, comparing fields and tolerant reference images.
-- [ ] 2.4 Profile mobile memory and frame times during dense bristle strokes and long time advances. Run the existing unit, artist-session, packaging and publication gates.
+- [x] 2.1 Account separately for volatile solvent and retained oxygen. Compare the 0.4 mm film with published room-temperature checkpoints and report the 0.8 mm prediction.
+- [x] 2.2 Measure pickup at prescribed cure states. Check pause, hour/day advance, undo and save/reopen against the same physical time.
+- [x] 2.3 Extend the versioned project reader/writer and old-file fixtures. Replay on native and web, compare fields across interchange, and test the image under lamp reversal.
+- [x] 2.4 Profile oil in the real renderer and emulated mobile browser. Run unit, artist-session, packaging and Pages gates on main.
+- [ ] 2.5 Measure input-to-visible latency, peak memory, sustained brush interaction and long time advances on an integrated-GPU laptop and physical Android/iOS phones. [Benchmark and hardware targets](../../../docs/implementation-plan.md)

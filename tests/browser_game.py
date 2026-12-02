@@ -300,18 +300,151 @@ def touchscreen(browser):
         benchmark(page,"touch","acrylic")
     context.close()
 
+def surface_session(browser, mobile):
+    size = {"width": 390, "height": 844} if mobile else {"width": 1160, "height": 780}
+    context = browser.new_context(viewport=size, is_mobile=mobile, has_touch=mobile,
+                                  device_scale_factor=2 if mobile else 1, accept_downloads=True)
+    label = "touch" if mobile else "desktop"
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    opened(page)
+    cdp = context.new_cdp_session(page) if mobile else None
+    def touch(kind, *points):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [
+            {"x": x, "y": y, "id": 29} for x, y in points]})
+        frames(page)
+    def press(x, y):
+        if mobile:
+            touch("touchStart", (x, y))
+            touch("touchEnd")
+        else:
+            click(page, x, y)
+    def tools(opened):
+        if mobile and bool(metric(page, 13)) != opened:
+            press(350, 28)
+            wait_metric(page, 13, "==", int(opened))
+    def file_menu():
+        press(284 if mobile else 1119, 28)
+        wait_metric(page, 14, "==", 1)
+    def draw_line(x1, y1, x2, y2):
+        if mobile:
+            touch("touchStart", (x1, y1))
+            touch("touchMove", (x2, y2))
+            touch("touchEnd")
+        else:
+            page.mouse.move(x1, y1)
+            page.mouse.down()
+            page.mouse.move(x2, y2, steps=7)
+            frames(page)
+            page.mouse.up()
+            frames(page)
+    tools(True)
+    press(290 if mobile else 1085, 550)  # Ink drop study
+    wait_metric(page, 13, "==", 0)
+    x, y, w, h = [metric(page, i) for i in [7, 8, 9, 10]]
+    point = (x + .42*w, y + .48*h)
+    if mobile:
+        touch("touchStart", point)
+    else:
+        page.mouse.move(*point)
+        page.mouse.down()
+    wait_metric(page, 36, ">", .025)
+    if mobile:
+        touch("touchEnd")
+    else:
+        page.mouse.up()
+    tools(True)
+    press(133 if mobile else 942, 550)  # Inspect surface
+    wait_metric(page, 33, "==", 1)
+    press(*point)
+    wait_metric(page, 33, "==", 2)
+    height, time, volume = [metric(page, i) for i in (34, 1, 36)]
+    assert height > .1 and volume > .02
+    controls = .48*size["height"] + 169
+    left, right = size["width"]*.26, size["width"]*.75
+    press(left, controls)
+    wait_metric(page, 37, "==", 0)
+    page.screenshot(path=args.output/(label+"-ink-section.png"))
+    plot = {"x": 18, "y": 106, "width": size["width"]-36, "height": int(.48*size["height"])-8}
+    section_image = page.screenshot(clip=plot)
+    press(right, controls)
+    wait_metric(page, 37, ">", 0)
+    first_light = page.screenshot(clip=plot)
+    assert first_light != section_image
+    press(right, controls+43)  # lamp
+    assert page.screenshot(clip=plot) != first_light
+    press(left, controls+43)   # camera
+    press(left, controls+86)   # magnification
+    assert (height, time, volume) == tuple(metric(page, i) for i in (34, 1, 36))
+    page.screenshot(path=args.output/(label+"-ink-bead.png"))
+    press(right, 32)
+    wait_metric(page, 33, "==", 0)
+    tools(True)
+    press(108 if mobile else 933, 93)
+    wait_metric(page, 35, "==", 1)
+    press(291 if mobile else 1070, 178)
+    wait_metric(page, 19, "==", 3)
+    press(137 if mobile else 945, 342)  # Primed canvas
+    tools(False)
+    start, end = (x+.26*w, y+.57*h), (x+.48*w, y+.58*h)
+    draw_line(*start, *end)
+    wait_metric(page, 30, ">", .01)
+    tools(True)
+    press(210 if mobile else 1014, 625)
+    wait_metric(page, 33, "==", 1)
+    press((start[0]+end[0])*.5, (start[1]+end[1])*.5)
+    wait_metric(page, 33, "==", 2)
+    assert metric(page, 34) > 0
+    page.screenshot(path=args.output/(label+"-impasto.png"))
+    press(right, 32)
+    wait_metric(page, 33, "==", 0)
+    if not args.public:
+        file_menu()
+        press(171 if mobile else 940, 134)  # Save in studio
+        wait_metric(page, 14, "==", 0)
+        page.wait_for_timeout(500)
+        page.reload()
+        page.wait_for_function("() => document.getElementById('boot').hidden")
+        wait_metric(page, 30, ">", .01)
+        assert metric(page, 19) == 3
+        if args.transfer:
+            transfer = args.transfer.resolve()
+            project = args.output/(label+"-native-oil.lcw")
+            subprocess.run([transfer,"write-oil",project],check=True)
+            file_menu()
+            with page.expect_file_chooser(timeout=8000) as info:
+                press(145 if mobile else 940,314)
+            info.value.set_files(project)
+            wait_metric(page,1,"==",12*86400*30)
+            assert metric(page, 12) and metric(page, 31)>0 and metric(page, 32)==1
+            x, y, w, h = [metric(page, i) for i in [7, 8, 9, 10]]
+            draw_line(x+.62*w, y+.43*h, x+.78*w, y+.50*h)
+            file_menu()
+            with page.expect_download() as downloaded:
+                press(303 if mobile else 1075,314)
+            returned = args.output/(label+"-returned-oil.lcw")
+            downloaded.value.save_as(returned)
+            subprocess.run([transfer,"verify-oil",returned],check=True)
+        export_pngs(page,label+"-oil-",1024 if mobile else 2048,file_menu,press)
+        benchmark(page,label,"oil")
+    assert not errors, errors
+    context.close()
+
 with sync_playwright() as pw:
     executable=os.environ.get("CHROMIUM")
     browser=pw.chromium.launch(executable_path=executable, args=["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
     try:
         desktop(browser)
         touchscreen(browser)
+        surface_session(browser, False)
+        surface_session(browser, True)
     except Exception:
         for index, context in enumerate(browser.contexts):
             for number, page in enumerate(context.pages):
                 prefix=args.output/f"failure-{index}-{number}"
                 page.screenshot(path=prefix.with_suffix(".png"),timeout=5000)
-                state=page.evaluate("() => window.Module && typeof Module._lc_browser_metric === 'function' ? Array.from({length:26},(_,i)=>Module._lc_browser_metric(i)) : []")
+                state=page.evaluate("() => window.Module && typeof Module._lc_browser_metric === 'function' ? Array.from({length:38},(_,i)=>Module._lc_browser_metric(i)) : []")
                 prefix.with_suffix(".json").write_text(json.dumps({"url":page.url,"metrics":state}))
         raise
     finally:

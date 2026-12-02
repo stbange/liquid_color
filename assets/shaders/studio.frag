@@ -17,9 +17,11 @@ float capsule(vec2 p){
     return length(p-axis*clamp(dot(p,axis),-10.0,10.0))-1.9;
 }
 float filmHeight(vec2 p){
-    return (exp(texture(filmMap,p).r*7.601402)-1.0)*0.001;
+    vec4 relief=texture(filmMap,p);
+    return (exp(relief.r*7.601402)+exp(relief.b*11.06665)-2.0)*0.001;
 }
 void main(){
+    if(mode==3){pixel=tint;return;}
     if(mode==0){pixel=texture(image,uv)*tint;return;}
     vec2 q=(uv-page.xy)/page.zw;
     vec2 mm=q*sheetMM;

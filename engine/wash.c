@@ -117,7 +117,8 @@ void lc_load_brush(LcSheet *s, LcBrushLoad load) {
     t->mode = load;
     t->water = 0;
     lc_acrylic_load(s, load);
-    if (s->settings.medium == LC_ACRYLIC)
+    lc_oil_load(s, load);
+    if (s->settings.medium >= LC_ACRYLIC)
         return;
     t->water = load == LC_RINSE ? 0 : s->settings.v[LC_BRUSH_CAP] * (load == LC_LOAD_LIFT ? .20 : 1.);
     s->ledger.introduced += t->water;
@@ -209,8 +210,17 @@ bool lc_water_drop(LcSheet *s, double x, double y, double volume) {
 }
 double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, double dt,
                      double speed) {
-    bool acrylic = s->settings.medium == LC_ACRYLIC;
-    if (!acrylic && !lc_enable_wash(s))
+    return lc_sweep(s, x, y, force, tilt, dt, speed, 0, 0);
+}
+static double bundle_weight(double x, double y, double cs, double sn, double a, double b,
+                            double pitch) {
+    double w = contact(x, y, cs, sn, a, b);
+    return pitch > 0 ? w * (.72 + .28 * cos(6.283185307179586 * (x * cs + y * sn) / pitch)) : w;
+}
+double lc_sweep(LcSheet *s, double x, double y, double force, double tilt, double dt, double speed,
+                double dx, double dy) {
+    bool acrylic = s->settings.medium == LC_ACRYLIC, oil = s->settings.medium == LC_OIL;
+    if (!acrylic && !oil && !lc_enable_wash(s))
         return 0;
     LcPaintTools *t = &s->tools;
     const double *v = s->settings.v;
@@ -221,30 +231,63 @@ double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, 
     double angle = (v[LC_ANGLE] + tilt) * rad, cs = cos(angle), sn = sin(angle), extent = fmax(a, b);
     int x0 = (int)fmax(0, floor((x - extent) / cell)), x1 = (int)fmin(s->w, ceil((x + extent) / cell));
     int y0 = (int)fmax(0, floor((y - extent) / cell)), y1 = (int)fmin(s->h, ceil((y + extent) / cell));
+    double pitch = oil ? fmax(2 * cell, v[LC_BRISTLE_PITCH]) : 0;
     double total = 0;
     for (int j = y0; j < y1; j++)
         for (int i = x0; i < x1; i++)
-            total += contact((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b);
+            total += bundle_weight((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b, pitch);
     if (total <= 0)
         return 0;
     const LcAcrylicMix acrylic_load = s->film.brush;
-    double original = acrylic ? lc_acrylic_volume(&acrylic_load) : t->water;
+    const LcOilMix oil_load = s->oil.brush;
+    double original = oil       ? lc_oil_volume(&oil_load)
+                      : acrylic ? lc_acrylic_volume(&acrylic_load)
+                                : t->water;
     LcPigment load[3];
     memcpy(load, t->color, sizeof load);
     double rate = v[LC_RELEASE] * (.25 + .75 * unit(force) + fmax(0, speed) / 55.);
     if (acrylic && acrylic_load.polymer > 0)
         rate *= sqrt(20 * acrylic_load.polymer / acrylic_load.viscosity);
+    if (oil && oil_load.binder > 0) {
+        double shear = fmax(.1, speed / fmax(.1, b));
+        double eta = (oil_load.yield / shear +
+                      oil_load.consistency * pow(shear, oil_load.power / oil_load.binder - 1)) /
+                     oil_load.binder;
+        rate *= fmin(4., sqrt(15 / fmax(.2, eta)));
+    }
     double give = original * (-expm1(-rate * dt)) * (t->mode == LC_LOAD_LIFT ? .14 : 1.);
     double uptake = 1 - exp(-dt * (.6 + fmax(0, speed) / 15.) * (t->mode == LC_LOAD_LIFT ? 9 : 1));
     double space = fmax(0, v[LC_BRUSH_CAP] - original + give);
     double mobility = 3.8 / v[LC_VISCOSITY];
     s->max_fluidity = fmax(s->max_fluidity, mobility);
-    for (int j = y0; j < y1; j++)
-        for (int i = x0; i < x1; i++) {
-            double weight = contact((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b);
+    /* Visit the downstream end first so one contact displaces a parcel only once. */
+    for (int row = 0; row < y1 - y0; row++)
+        for (int col = 0; col < x1 - x0; col++) {
+            int j = oil && dy > 0 ? y1 - 1 - row : y0 + row;
+            int i = oil && dx > 0 ? x1 - 1 - col : x0 + col;
+            double weight =
+                bundle_weight((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b, pitch);
             if (weight <= 0)
                 continue;
             int idx = j * s->w + i;
+            if (oil) {
+                int nx = i, ny = j;
+                if (fabs(dx) >= fabs(dy))
+                    nx += (dx > 0) - (dx < 0);
+                else
+                    ny += (dy > 0) - (dy < 0);
+                if (nx < 0 || ny < 0 || nx >= s->w || ny >= s->h) {
+                    nx = i;
+                    ny = j;
+                }
+                double share = weight / total;
+                double travel = speed * dt / cell;
+                double drag = fmin(.45, v[LC_BRISTLE_DRAG] * unit(force) * weight * (-expm1(-travel)));
+                lc_oil_contact(s, idx, ny * s->w + nx, &oil_load,
+                               original > 0 ? give * share / original : 0, space * share,
+                               uptake * weight, drag);
+                continue;
+            }
             if (acrylic) {
                 double share = weight / total;
                 lc_acrylic_contact(s, idx, &acrylic_load, original > 0 ? give * share / original : 0,

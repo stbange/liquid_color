@@ -68,7 +68,7 @@ jobs:
           cc_dir="$(dirname "$(command -v gcc)")"
           "$cc_dir/gcc" --version
           "$cc_dir/gcc" -std=c17 -O0 -g --coverage -Iengine -c engine/document.c -o build/windows-coverage/document.o
-          "$cc_dir/gcc" -std=c17 -Iengine tests/windows_file.c engine/sheet.c engine/acrylic.c engine/wash.c build/windows-coverage/document.o -lgcov -lm -o build/windows-files.exe
+          "$cc_dir/gcc" -std=c17 -Iengine tests/windows_file.c engine/sheet.c engine/oil.c engine/surface.c engine/acrylic.c engine/wash.c build/windows-coverage/document.o -lgcov -lm -o build/windows-files.exe
           ./build/windows-files.exe build/windows-coverage/sample.lcw
           python -m gcovr --root . --gcov-executable "$(cygpath -m "$cc_dir/gcov.exe")" --filter '(.*/)?engine/document[.]c' --lcov test-results/native/windows.info --print-summary build/windows-coverage
       - if: always()
@@ -79,6 +79,8 @@ jobs:
             test-results/native
             build/*/reference-results.csv
             build/*/watercolor-reference.json
+            build/*/oil-reference.csv
+            build/test-user/oil-ridge-*.png
             build/*/acrylic-reference.csv
             build/test-user/acrylic-ridge-*.png
             build/*/Testing/Temporary/LastTest.log
@@ -127,7 +129,7 @@ jobs:
       - run: cmake --build --preset web --target liquid_color lc_web_unit --parallel 5
       - name: Browser writing, touch, file transfer and export
         run: |
-          cc -std=c17 -O2 -Iengine tests/transfer.c engine/acrylic.c engine/wash.c engine/sheet.c engine/document.c -lm -o build/lc_transfer
+          cc -std=c17 -O2 -Iengine tests/transfer.c engine/oil.c engine/surface.c engine/acrylic.c engine/wash.c engine/sheet.c engine/document.c -lm -o build/lc_transfer
           mkdir -p build/site
           ln -s "$PWD/build/web/bundle" build/site/liquid_color
           python -m http.server 8215 --bind 127.0.0.1 --directory build/site >build/http.log 2>&1 &
