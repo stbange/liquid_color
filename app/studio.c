@@ -13,10 +13,19 @@ static bool local_path(const Studio *a, const char *name, char path[1280]) {
 static void message(Studio *a, const char *s) {
     SDL_strlcpy(a->status, s, sizeof a->status);
 }
+static void load_color(LcSheet *s) {
+    if (s->settings.brush)
+        lc_load_brush(s, LC_LOAD_PAINT);
+    else
+        lc_refill(s);
+}
 static void defaults_from_pack(Studio *a) {
-    for (int g = 0; g < 3; g++)
-        lc_choose(a->pack, &a->sheet.settings, g, 0);
-    lc_refill(&a->sheet);
+    LcSettings *s = &a->sheet.settings;
+    lc_choose(a->pack, s, LC_NIB, 0);
+    lc_choose(a->pack, s, LC_INK, lc_first_preset(a->pack, LC_INK, s->brush));
+    int paper = lc_first_preset(a->pack, LC_PAPER, s->brush);
+    lc_choose(a->pack, s, LC_PAPER, paper >= 0 ? paper : 0);
+    load_color(&a->sheet);
 }
 static bool use_pack(Studio *a, LcBytes b, bool persist) {
     LcCatalog *pack = NULL;
@@ -113,8 +122,8 @@ void lc_layout(Studio *a, int w, int h) {
 }
 void lc_select(Studio *a, int g, int i) {
     if (lc_choose(a->pack, &a->sheet.settings, g, i)) {
-        if (g == LC_INK)
-            lc_refill(&a->sheet);
+        if (g == LC_INK || (g == LC_NIB && a->sheet.settings.brush))
+            load_color(&a->sheet);
         a->modified = true;
         a->number_for = -1;
         snprintf(a->status, sizeof a->status, "%s selected", a->pack->presets[g][i].label);
@@ -125,8 +134,10 @@ bool lc_edit(Studio *a, int k, double value) {
         message(a, "Value outside the supported range.");
         return false;
     }
-    if (k == LC_CONCENTRATION)
-        lc_refill(&a->sheet);
+    if (k == LC_CONCENTRATION || (k >= LC_FLAKE_LOAD && k <= LC_FLAKE_SPREAD) ||
+        (a->sheet.settings.brush &&
+         (k == LC_LIFTABLE || k == LC_GRANULATION || (k >= LC_KR && k <= LC_SB))))
+        load_color(&a->sheet);
     a->modified = true;
     message(a, "Studio settings updated");
     return true;
@@ -148,6 +159,14 @@ bool lc_file_load(Studio *a, LcFile type, const char *path) {
             for (int g = 0; known && g < 3; g++)
                 known = lc_find_preset(pack, g, loaded.settings.ids[g]) >= 0;
             if (known) {
+                /* Older project formats kept custom paper relief in the loose Lua pack. */
+                if (!memcmp(b.data, "LCW1", 4) || !memcmp(b.data, "LCW2", 4)) {
+                    const LcPreset *paper =
+                        &pack->presets[LC_PAPER]
+                                      [lc_find_preset(pack, LC_PAPER, loaded.settings.ids[LC_PAPER])];
+                    loaded.settings.has_relief = paper->has_tile;
+                    memcpy(loaded.settings.relief, paper->tile, sizeof loaded.settings.relief);
+                }
                 a->pack = pack;
                 a->pack_revision++;
                 lc_destroy(&a->sheet);
@@ -170,7 +189,7 @@ bool lc_file_load(Studio *a, LcFile type, const char *path) {
         char err[160];
         ok = lc_preset_read(a->pack, &a->sheet.settings, b.data, b.size, err);
         if (ok) {
-            lc_refill(&a->sheet);
+            load_color(&a->sheet);
             a->number_for = -1;
             a->modified = true;
             message(a, "Personal preset loaded");
@@ -238,6 +257,33 @@ bool lc_action(Studio *a, const char *action) {
             lc_step(s);
         a->modified = true;
         message(a, "Advanced one second");
+    } else if (!strcmp(action, "drop")) {
+        a->drop_next = !a->drop_next;
+        a->move_cap = false;
+        a->drawer = false;
+        message(a, a->drop_next ? "Tap the sheet to add a water drop" : "Ready to paint");
+    } else if (!strcmp(action, "switch-kit")) {
+        a->drop_next = false;
+        int tool = lc_first_preset(a->pack, LC_NIB, !v->brush);
+        if (tool < 0)
+            return false;
+        int color = lc_first_preset(a->pack, LC_INK, !v->brush);
+        lc_choose(a->pack, v, LC_NIB, tool);
+        lc_select(a, LC_INK, color);
+        a->more_supplies = false;
+        a->param = -1;
+        message(a, v->brush ? "Brush loaded with watercolor" : "Fountain pen ready");
+    } else if (!strcmp(action, "paint") || !strcmp(action, "water") || !strcmp(action, "lift") ||
+               !strcmp(action, "rinse")) {
+        LcBrushLoad mode = !strcmp(action, "paint")   ? LC_LOAD_PAINT
+                           : !strcmp(action, "water") ? LC_LOAD_WATER
+                           : !strcmp(action, "lift")  ? LC_LOAD_LIFT
+                                                      : LC_RINSE;
+        lc_load_brush(s, mode);
+        a->modified = true;
+        const char *names[] = {"Brush loaded with color", "Brush loaded with clean water",
+                               "Damp brush ready to lift", "Brush rinsed"};
+        message(a, names[mode]);
     } else if (!strcmp(action, "refill")) {
         lc_refill(s);
         a->modified = true;
@@ -303,7 +349,7 @@ bool lc_action(Studio *a, const char *action) {
         for (int line = 0; line < 2; line++) {
             if (line)
                 *v = edited;
-            lc_refill(s);
+            load_color(s);
             for (int j = 0; j < 100; j++) {
                 double x = s->width_mm * (.25 + .003 * j), nx = x + s->width_mm * .003;
                 double yy = y + line * 4.5;
@@ -312,8 +358,9 @@ bool lc_action(Studio *a, const char *action) {
             }
         }
         a->modified = true;
-        message(a, "Source above, edited pen below");
+        message(a, "Source above, edited stroke below");
     } else if (!strcmp(action, "cap")) {
+        a->drop_next = false;
         a->move_cap = !a->move_cap;
         a->drawer = false;
         message(a, a->move_cap ? "Drag on the sheet to place the pen cap" : "Ready to write");

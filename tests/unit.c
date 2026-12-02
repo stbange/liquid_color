@@ -154,14 +154,14 @@ static void rehash(LcBytes b) {
 static void read_legacy(LcBytes current, const LcSheet *source) {
     const size_t common = 40, tail = 352;
     size_t old_header = common + LC_DWELL * 8 + tail;
-    size_t header = common + LC_PARAMS * 8 + tail + 8;
+    size_t header = common + LC_BRUSH_WIDTH * 8 + tail + 8;
     size_t records = (current.size - 4 - header) / 60;
     LcBytes legacy = {calloc(1, old_header + 40 * records + 4), old_header + 40 * records + 4};
     CHECK(legacy.data);
     memcpy(legacy.data, current.data, common + LC_DWELL * 8);
     memcpy(legacy.data, "LCW1", 4);
     legacy.data[36] = LC_DWELL;
-    memcpy(legacy.data + common + LC_DWELL * 8, current.data + common + LC_PARAMS * 8, tail);
+    memcpy(legacy.data + common + LC_DWELL * 8, current.data + common + LC_BRUSH_WIDTH * 8, tail);
     for (size_t i = 0; i < records; i++) {
         unsigned char *dst = legacy.data + old_header + 40 * i, *src = current.data + header + 60 * i;
         memcpy(dst, src, 36);
@@ -336,6 +336,7 @@ static void catalogs(const char *root) {
     CHECK(!lc_catalog_load(&pack, NULL, 0, err));
     CHECK(!lc_catalog_load(&pack, "while true do end", 17, err));
     CHECK(!lc_catalog_load(&pack, "invalid lua", 11, err));
+    CHECK(lc_first_preset(pack, -1, true) == -1 && lc_first_preset(pack, LC_ROOM, false) == -1);
     CHECK(!lc_choose(pack, &s, 4, 0) && lc_find_preset(pack, 3, "x") == -1);
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < pack->count[g]; i++) {
@@ -350,7 +351,7 @@ static void catalogs(const char *root) {
     CHECK(lc_preset_read(pack, &s, b.data, b.size, err));
     CHECK(!memcmp(s.v, original.v, sizeof s.v));
     CHECK(!strcmp(s.name, original.name));
-    const char *bad_from[] = {"LCP1",  "Artist's stub", "studio", "flex",
+    const char *bad_from[] = {"LCP1",  "Artist's stub", "studio", original.ids[0],
                               "tip\t", "aspect\t",      "\tmm\n", "\tratio\n"};
     const char *bad_to[] = {"LCP0", "", "other", "missing", "tip!", "tip\t", "missing newline", ""};
     for (int i = 0; i < 8; i++) {

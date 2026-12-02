@@ -1,4 +1,4 @@
-#include "liquid.h"
+#include "catalog.h"
 
 /* Identical wet rectangles and moving contact for native and browser measurements. */
 bool lc_bench_seed(LcSheet *sheet, int grid, bool full) {
@@ -20,6 +20,28 @@ bool lc_bench_seed(LcSheet *sheet, int grid, bool full) {
     lc_restore_bounds(&next);
     lc_destroy(sheet);
     *sheet = next;
+    return true;
+}
+bool lc_bench_watercolor(LcSheet *s, const LcCatalog *pack) {
+    const char *ids[] = {"mop", "ultramarine", "cold-cotton"};
+    for (int g = 0; g < 3; g++)
+        if (!lc_choose(pack, &s->settings, g, lc_find_preset(pack, g, ids[g])))
+            return false;
+    if (!lc_enable_wash(s))
+        return false;
+    lc_load_brush(s, LC_LOAD_PAINT);
+    for (int i = 0; i < s->w * s->h; i++)
+        if (s->cells[i].surface > 0) {
+            LcPigment *p = &s->wash[i].mobile[1];
+            p->mass = .02f;
+            p->grain = p->mass * (float)s->settings.v[LC_GRANULATION];
+            p->loose = p->mass * (float)s->settings.v[LC_LIFTABLE];
+            for (int k = 0; k < 3; k++) {
+                p->absorption[k] = p->mass * (float)s->settings.v[LC_KR + k];
+                p->scattering[k] = p->mass * (float)s->settings.v[LC_SR + k];
+            }
+            s->tools.supplied[1] += p->mass;
+        }
     return true;
 }
 void lc_bench_stroke(LcSheet *sheet, int frame) {

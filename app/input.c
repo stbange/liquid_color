@@ -42,7 +42,11 @@ static void start(Studio *a, float x, float y, double when) {
     a->last_y = mm_y(a, y);
     a->last_stamp = when;
     a->idle_seconds = 0;
-    if (a->move_cap)
+    a->drop_stroke = a->drop_next;
+    a->drop_next = false;
+    if (a->drop_stroke)
+        lc_water_drop(&a->sheet, a->last_x, a->last_y, a->sheet.settings.v[LC_DROP_VOLUME]);
+    else if (a->move_cap)
         place(a, x, y);
     else {
         lc_mark(&a->sheet, a->last_x, a->last_y, pressure(a), a->tilt, 1. / LC_HZ, 0);
@@ -52,7 +56,7 @@ static void start(Studio *a, float x, float y, double when) {
 }
 static void move(Studio *a, float x, float y, double when) {
     nk_input_motion(&a->nk, (int)x, (int)y);
-    if (!a->dragging)
+    if (!a->dragging || a->drop_stroke)
         return;
     if (a->move_cap) {
         place(a, x, y);
@@ -162,7 +166,7 @@ void lc_advance(Studio *a, double seconds) {
         return;
     a->accum += fmin(seconds, .25);
     while (a->accum + 1e-9 >= 1. / LC_HZ) {
-        if (a->dragging && !a->move_cap && a->idle_seconds >= 1. / LC_HZ)
+        if (a->dragging && !a->move_cap && !a->drop_stroke && a->idle_seconds >= 1. / LC_HZ)
             lc_mark(&a->sheet, a->last_x, a->last_y, pressure(a), a->tilt, 1. / LC_HZ, 0);
         a->idle_seconds += 1. / LC_HZ;
         if (!lc_rect_empty(a->sheet.active))
@@ -192,7 +196,7 @@ static void key(Studio *a, const SDL_KeyboardEvent *k) {
         if (k->key == keys[i])
             nk_input_key(&a->nk, nkkeys[i], down);
     if (k->key == SDLK_ESCAPE && down) {
-        a->menu = a->drawer = a->move_cap = 0;
+        a->menu = a->drawer = a->move_cap = a->drop_next = 0;
         finish(a, 0, 0, true);
     }
 }

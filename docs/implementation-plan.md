@@ -105,6 +105,8 @@ The order gives artists something useful at each release. Shimmer and watercolor
 
 ### 3. Brushes, watercolor and shimmer
 
+The watercolor studio is implemented on main. The release record reports brush geometry, wash and lift measurements, dry glazes, directional shimmer, commercial swatch errors and performance. [Milestone 3 reference bench](watercolor-bench.md)
+
 1. **Load a brush.** Give a bristle bundle length, stiffness, inter-bristle capacity, contact shape and a finite load of water and each pigment. Compute deflection and splay from contact load and tilt. Transfer paint in either direction according to saturation and contact. Track what leaves the brush during a rinse. Tune round, flat, mop and rigger presets by editing loose Lua. Extend the round-nib family to extra-fine and broad sizes using the existing tip model where data support them.
 2. **Lay a wash.** Add cold- and hot-press cotton sheets with physically scaled tooth, fibre direction, sizing and capacity. Transport suspended pigment with the film. Exchange it with the substrate through settling, adsorption, staining and rewetting. Let wetness and lateral flow drive wet-on-wet spreading, edge accumulation and backruns from a clean-water drop. Give a clean damp brush enough state to lift a removable deposit and carry the color elsewhere.
 3. **Build color in layers.** Compare mixing two pigments while wet with laying a second glaze after the first dries. Use absorption and scattering coefficients in a finite-layer model such as Kubelka–Munk over the measured paper reflectance. Convert to display RGB under the selected illuminant. Test black/white backing, glaze order and the moisture-dependent surface reflection with matched reference data.

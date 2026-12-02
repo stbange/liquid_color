@@ -73,6 +73,126 @@ static void cleanup(Studio *a) {
         remove(buf);
     }
 }
+static int shimmer_render(Studio *a) {
+    lc_history_clear(&a->history);
+    lc_destroy(&a->sheet);
+    REQUIRE(lc_init(&a->sheet, 144, 96, 60));
+    a->output = 768;
+    LcSheet *s = &a->sheet;
+    LcSettings *p = &s->settings;
+    lc_select(a, LC_NIB, lc_find_preset(a->pack, LC_NIB, "stub"));
+    lc_select(a, LC_INK, lc_find_preset(a->pack, LC_INK, "amber"));
+    for (int pass = 0; pass < 6; pass++) {
+        lc_refill(s);
+        lc_line(s, 8, 10, 20, 10, .65, 0, .8);
+    }
+    lc_select(a, LC_INK, lc_find_preset(a->pack, LC_INK, "gold-flake"));
+    for (int pass = 0; pass < 6; pass++) {
+        lc_refill(s);
+        lc_line(s, 8, 20, 20, 20, .65, 0, .8);
+    }
+    p->v[LC_TEMP] = 38;
+    p->v[LC_HUMIDITY] = 15;
+    p->v[LC_CAP_HEIGHT] = 0;
+    for (int tick = 0; tick < 9000; tick++) {
+        lc_step(s);
+        if (tick % 120 == 0 && lc_balance(s).surface < 1e-8)
+            break;
+    }
+    unsigned char best[4] = {0};
+    int pos = 0;
+    for (int i = 0; i < s->w * s->h; i++) {
+        unsigned char f[4];
+        lc_flake_pixel(s, i, f);
+        if (f[3] > best[3] && f[1] > 40) {
+            memcpy(best, f, 4);
+            pos = i;
+        }
+    }
+    printf("Dry reference flake alpha %u, surface %.6g uL.\n", best[3], s->cells[pos].surface);
+    REQUIRE(best[3] > 30 && s->cells[pos].surface < 1e-8);
+    double angle = best[0] * 360. / 255, tilt = best[1] * 90. / 255;
+    p->v[LC_ELEVATION] = fmin(86, fmax(12, 90 - 2 * tilt));
+    p->v[LC_INTENSITY] = 1;
+    s->paused = true;
+    uint64_t clock = s->tick;
+    double mass = s->wash[pos].flakes.mass;
+    char path[1280];
+    snprintf(path, sizeof path, "%sscene.png", a->user);
+    int readings[2][2];
+    for (int view = 0; view < 2; view++) {
+        p->v[LC_LAMP] = fmod(angle + view * 180 + 180, 360) - 180;
+        REQUIRE(lc_render_png(a, path, true));
+        SDL_Surface *im = SDL_LoadPNG(path);
+        REQUIRE(im);
+        int px = (int)((.05 + .9 * ((pos % s->w) + .5) / s->w) * im->w);
+        for (int strip = 0; strip < 2; strip++) {
+            int py = (int)((.06 + .88 * ((pos / s->w) + .5 - strip * 24) / s->h) * im->h);
+            Uint8 r, g, b, al;
+            SDL_ReadSurfacePixel(im, px, py, &r, &g, &b, &al);
+            readings[view][strip] = r;
+        }
+        SDL_DestroySurface(im);
+    }
+    printf("Dry lamp reversal, shimmer %d to %d, dye %d to %d.\n", readings[0][0], readings[1][0],
+           readings[0][1], readings[1][1]);
+    REQUIRE((readings[0][0] - readings[1][0]) - (readings[0][1] - readings[1][1]) > 10);
+    REQUIRE(clock == s->tick && mass == s->wash[pos].flakes.mass);
+    return 0;
+}
+static int paint_session(Studio *a) {
+    lc_action(a, "original");
+    lc_history_clear(&a->history);
+    lc_destroy(&a->sheet);
+    REQUIRE(lc_init(&a->sheet, 144, 96, 60));
+    a->touch_mode = a->menu = a->drawer = a->advanced = a->more_supplies = false;
+    a->zoom = 1;
+    a->pan_x = a->pan_y = 0;
+    lc_layout(a, 1160, 900);
+    draw(a);
+    REQUIRE(click(a, "Watercolor") && a->sheet.settings.brush);
+    REQUIRE(click(a, "Mop") && click(a, "Cold press") && a->sheet.settings.has_relief);
+    REQUIRE(click(a, "Clean water") && a->sheet.tools.mode == LC_LOAD_WATER);
+    float x = a->paper.x + a->paper.w * .35f, y = a->paper.y + a->paper.h * .5f;
+    tap(a, x, y);
+    REQUIRE(a->history.nu == 1);
+    double water = a->sheet.tools.water;
+    REQUIRE(lc_edit(a, LC_DROP_VOLUME, 9) && a->sheet.tools.water == water &&
+            a->sheet.tools.mode == LC_LOAD_WATER);
+    REQUIRE(click(a, "Ultramarine") && click(a, "Load paint"));
+    SDL_Event stroke[] = {mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y),
+                          mouse(SDL_EVENT_MOUSE_MOTION, x + 65, y + 5),
+                          mouse(SDL_EVENT_MOUSE_BUTTON_UP, x + 65, y + 5)};
+    batch(a, stroke, 3);
+    REQUIRE(a->sheet.tools.color[1].mass > 0);
+    for (int i = 0; i < 6; i++)
+        lc_step(&a->sheet);
+    REQUIRE(a->sheet.layer_count > 0);
+    REQUIRE(click(a, "Water drop") && a->drop_next);
+    tap(a, x + 35, y + 2);
+    REQUIRE(!a->drop_next && click(a, "Undo") && click(a, "Redo"));
+    REQUIRE(click(a, "Damp lift"));
+    tap(a, x + 22, y + 1);
+    REQUIRE(a->sheet.tools.color[1].mass > 0 && click(a, "Rinse") && a->sheet.tools.water == 0);
+    REQUIRE(click(a, "Load paint") && click(a, "Advanced settings  +") && click(a, "Paint"));
+    a->param = LC_KR;
+    draw(a);
+    REQUIRE(click(a, "Apply   1/coat"));
+    REQUIRE(lc_action(a, "copy") && lc_action(a, "personal"));
+    REQUIRE(lc_action(a, "save") && lc_action(a, "reopen") && a->sheet.settings.brush);
+    a->advanced = false;
+    draw(a);
+    REQUIRE(click(a, "Fountain pen") && !a->sheet.settings.brush);
+    REQUIRE(click(a, "More nibs & shimmer") && click(a, "Gold shimmer") &&
+            a->sheet.tools.flake_feed > 0);
+    REQUIRE(lc_edit(a, LC_FLAKE_LOAD, 7.25) && lc_action(a, "copy"));
+    REQUIRE(lc_edit(a, LC_FLAKE_LOAD, 2) && lc_action(a, "personal"));
+    REQUIRE(a->sheet.settings.v[LC_FLAKE_LOAD] == 7.25);
+    lc_mark(&a->sheet, 18, 8, .8, 0, .5, 0);
+    REQUIRE(a->sheet.wash);
+    draw(a);
+    return 0;
+}
 static int game(Studio *a) {
     batch(a, NULL, 0);
     REQUIRE(!a->advanced && !a->sheet.paused);
@@ -152,6 +272,8 @@ static int game(Studio *a) {
     REQUIRE(a->zoom > 1 && before.size == after.size && !memcmp(before.data, after.data, before.size));
     lc_free_bytes(&before);
     lc_free_bytes(&after);
+    REQUIRE(!paint_session(a));
+    REQUIRE(!shimmer_render(a));
     puts("Native writing session passed, including wet state, shadow placement, pinch rollback and "
          "PNGs.");
     return 0;
@@ -238,8 +360,14 @@ static int components(Studio *a) {
     lc_studio_close(&fresh);
     LcSheet other = {0};
     REQUIRE(lc_init(&other, 24, 16, 24));
-    strcpy(other.settings.pack, "absent");
+    strcpy(other.settings.ids[LC_PAPER], "cold-cotton");
+    other.settings.v[LC_TOOTH] = .31;
     LcBytes encoded = {0};
+    REQUIRE(lc_encode(&other, &encoded) && !memcmp(encoded.data, "LCW2", 4));
+    REQUIRE(lc_save_file(p, encoded.data, encoded.size) && lc_file_load(a, LC_PROJECT, p));
+    REQUIRE(a->sheet.settings.has_relief && a->sheet.settings.v[LC_TOOTH] == .31);
+    lc_free_bytes(&encoded);
+    strcpy(other.settings.pack, "absent");
     lc_encode(&other, &encoded);
     REQUIRE(lc_save_file(p, encoded.data, encoded.size));
     REQUIRE(!lc_file_load(a, LC_PROJECT, p));
@@ -402,16 +530,18 @@ static int components(Studio *a) {
     lc_action(a, "original");
     a->touch_mode = a->advanced = a->menu = a->drawer = false;
     lc_layout(a, 1160, 780);
-    LcPreset *extra = &a->builtin->presets[LC_INK][3];
+    int extra_index = a->builtin->count[LC_INK];
+    LcPreset *extra = &a->builtin->presets[LC_INK][extra_index];
     *extra = a->builtin->presets[LC_INK][0];
     strcpy(extra->id, "umber");
     strcpy(extra->label, "Umber dye");
-    a->builtin->count[LC_INK] = 4;
+    a->builtin->count[LC_INK] = extra_index + 1;
     draw(a);
     REQUIRE(click(a, "Umber dye"));
     REQUIRE(!strcmp(a->sheet.settings.ids[LC_INK], "umber"));
-    a->builtin->count[LC_INK] = 3;
+    a->builtin->count[LC_INK] = extra_index;
     lc_select(a, LC_INK, 0);
+    REQUIRE(!paint_session(a));
     e.type = SDL_EVENT_QUIT;
     batch(a, &e, 1);
     REQUIRE(a->quit);
@@ -432,8 +562,11 @@ static int benchmark(Studio *a) {
         SDL_SetWindowSize(a->window, width, height);
         SDL_SyncWindow(a->window);
         lc_layout(a, width, height);
-        for (int stress = 0; stress < 2; stress++) {
-            REQUIRE(lc_bench_seed(&a->sheet, n, stress != 0));
+        for (int scene = 0; scene < 4; scene++) {
+            bool stress = (scene % 2) != 0;
+            REQUIRE(lc_bench_seed(&a->sheet, n, stress));
+            if (scene >= 2)
+                REQUIRE(lc_bench_watercolor(&a->sheet, a->builtin));
             double ms[100];
             uint64_t t0 = a->sheet.tick;
             for (int i = 0; i < 105; i++) {
@@ -446,10 +579,12 @@ static int benchmark(Studio *a) {
                         (SDL_GetPerformanceCounter() - t) * 1000. / SDL_GetPerformanceFrequency();
             }
             qsort(ms, 100, sizeof *ms, cmp);
-            printf("scene=%s output=%d grid=%dx%d viewport=%dx%d ticks=%llu p50=%.3f ms p95=%.3f ms "
+            printf("medium=%s scene=%s output=%d grid=%dx%d viewport=%dx%d ticks=%llu p50=%.3f ms "
+                   "p95=%.3f ms "
                    "p99=%.3f ms\n",
-                   stress ? "whole-sheet" : "10-percent", a->output, n, a->sheet.h, width, height,
-                   (unsigned long long)(a->sheet.tick - t0), ms[49], ms[94], ms[98]);
+                   scene >= 2 ? "watercolor" : "ink", stress ? "whole-sheet" : "10-percent", a->output,
+                   n, a->sheet.h, width, height, (unsigned long long)(a->sheet.tick - t0), ms[49],
+                   ms[94], ms[98]);
         }
     }
     return 0;

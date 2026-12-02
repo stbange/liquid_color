@@ -28,8 +28,15 @@ typedef struct {
 static void put(Writer *w, const void *p, size_t n) {
     if (w->bad)
         return;
+    const size_t limit = 256u * 1024 * 1024;
+    if (n > limit - w->len) {
+        w->bad = true;
+        return;
+    }
     if (w->len + n > w->cap) {
         size_t cap = 2 * (w->len + n) + 512;
+        if (cap > limit)
+            cap = limit;
         void *grown = realloc(w->p, cap);
         if (!grown) {
             w->bad = true;
@@ -114,7 +121,7 @@ void lc_free_bytes(LcBytes *b) {
     free(b->data);
     *b = (LcBytes){0};
 }
-bool lc_encode(const LcSheet *s, LcBytes *out) {
+static bool encode_pen(const LcSheet *s, LcBytes *out) {
     Writer w = {0};
     put(&w, "LCW2", 4);
     u32w(&w, (uint32_t)s->w);
@@ -124,8 +131,8 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     u64w(&w, s->tick);
     u32w(&w, s->paused);
     const LcSettings *p = &s->settings;
-    u32w(&w, LC_PARAMS);
-    for (int i = 0; i < LC_PARAMS; i++)
+    u32w(&w, LC_BRUSH_WIDTH);
+    for (int i = 0; i < LC_BRUSH_WIDTH; i++)
         dw(&w, p->v[i]);
     u32w(&w, p->ink);
     put(&w, p->ids, sizeof p->ids);
@@ -171,7 +178,7 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     *out = (LcBytes){w.p, w.len};
     return true;
 }
-bool lc_decode(LcSheet *target, const void *data, size_t size) {
+static bool decode_pen(LcSheet *target, const void *data, size_t size) {
     if (!data || size < 32 || size > 256u * 1024 * 1024 ||
         (memcmp(data, "LCW1", 4) && memcmp(data, "LCW2", 4)))
         return false;
@@ -190,7 +197,7 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
     uint32_t paused = u32r(&r);
     s.paused = paused != 0;
     uint32_t count = u32r(&r);
-    if (paused > 1 || (count != LC_PARAMS && count != LC_DWELL && count != LC_ACTIVITY)) {
+    if (paused > 1 || (count != LC_BRUSH_WIDTH && count != LC_DWELL && count != LC_ACTIVITY)) {
         lc_destroy(&s);
         return false;
     }
@@ -260,6 +267,218 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
         return false;
     }
     lc_restore_bounds(&s);
+    lc_destroy(target);
+    *target = s;
+    return true;
+}
+/* LCW3 stores the earlier pen stream and extends it with a resolved brush,
+   sparse watercolor cells, chronological glaze stacks and settled flake orientations. */
+static void write_pigment(Writer *w, LcPigment p) {
+    fw(w, p.mass);
+    fw(w, p.loose);
+    fw(w, p.grain);
+    for (int i = 0; i < 3; i++) {
+        fw(w, p.absorption[i]);
+        fw(w, p.scattering[i]);
+    }
+}
+static LcPigment read_pigment(Reader *r) {
+    LcPigment p;
+    p.mass = fr(r);
+    p.loose = fr(r);
+    p.grain = fr(r);
+    for (int i = 0; i < 3; i++) {
+        p.absorption[i] = fr(r);
+        p.scattering[i] = fr(r);
+        if (p.absorption[i] > 20.01 * p.mass + 1e-6 || p.scattering[i] > 20.01 * p.mass + 1e-6)
+            r->bad = true;
+    }
+    if (p.loose > p.mass * 1.0001f + 1e-8f || p.grain > p.mass * 1.0001f + 1e-8f)
+        r->bad = true;
+    return p;
+}
+static void write_flakes(Writer *w, LcFlakes f) {
+    fw(w, f.mass);
+    fw(w, f.size);
+    fw(w, f.rate);
+    fw(w, f.tilt);
+    fw(w, f.spread);
+}
+static LcFlakes read_flakes(Reader *r) {
+    LcFlakes f;
+    f.mass = fr(r);
+    f.size = fr(r);
+    f.rate = fr(r);
+    f.tilt = fr(r);
+    f.spread = fr(r);
+    if (f.size > 80.01 * f.mass + 1e-6 || f.rate > 32.01 * f.mass + 1e-6 ||
+        f.tilt > 60.01 * f.mass + 1e-6 || f.spread > 45.01 * f.mass + 1e-6)
+        r->bad = true;
+    return f;
+}
+static void store_tools(Writer *w, const LcPaintTools *t) {
+    dw(w, t->water);
+    u32w(w, t->mode);
+    for (int k = 0; k < 3; k++) {
+        write_pigment(w, t->color[k]);
+        dw(w, t->supplied[k]);
+        dw(w, t->waste[k]);
+    }
+    dw(w, t->flake_cartridge);
+    dw(w, t->flake_feed);
+    dw(w, t->flake_retained);
+    dw(w, t->flake_supplied);
+    dw(w, t->flake_waste);
+    dw(w, t->pen_flake_size);
+    dw(w, t->pen_flake_rate);
+    dw(w, t->pen_flake_tilt);
+    dw(w, t->pen_flake_spread);
+}
+static void read_tools(Reader *r, LcPaintTools *t) {
+    t->water = amount(r);
+    uint32_t mode = u32r(r);
+    if (mode > LC_RINSE || t->water > 300.01)
+        r->bad = true;
+    t->mode = (LcBrushLoad)mode;
+    for (int k = 0; k < 3; k++) {
+        t->color[k] = read_pigment(r);
+        t->supplied[k] = amount(r);
+        t->waste[k] = amount(r);
+    }
+    t->flake_cartridge = amount(r);
+    t->flake_feed = amount(r);
+    t->flake_retained = amount(r);
+    t->flake_supplied = amount(r);
+    t->flake_waste = amount(r);
+    t->pen_flake_size = amount(r);
+    t->pen_flake_rate = amount(r);
+    t->pen_flake_tilt = amount(r);
+    t->pen_flake_spread = amount(r);
+    if (t->pen_flake_size > 80 || t->pen_flake_rate > 32 || t->pen_flake_tilt > 60 ||
+        t->pen_flake_spread > 45)
+        r->bad = true;
+}
+bool lc_encode(const LcSheet *s, LcBytes *out) {
+    bool extended = s->settings.brush || s->settings.has_relief || s->wash ||
+                    s->tools.flake_supplied > 0 || s->tools.water > 0 || s->tools.mode != LC_LOAD_PAINT;
+    for (int k = LC_BRUSH_WIDTH; k < LC_PARAMS; k++)
+        extended |= s->settings.v[k] != lc_parameters[k].initial;
+    if (!extended)
+        return encode_pen(s, out);
+    LcBytes pen = {0};
+    if (!encode_pen(s, &pen))
+        return false;
+    Writer w = {0};
+    put(&w, "LCW3", 4);
+    u32w(&w, (uint32_t)pen.size);
+    put(&w, pen.data, pen.size);
+    lc_free_bytes(&pen);
+    for (int k = LC_BRUSH_WIDTH; k < LC_PARAMS; k++)
+        dw(&w, s->settings.v[k]);
+    u32w(&w, s->settings.brush);
+    u32w(&w, s->settings.has_relief);
+    if (s->settings.has_relief)
+        put(&w, s->settings.relief, 64);
+    store_tools(&w, &s->tools);
+    u32w(&w, s->wash != NULL);
+    u32w(&w, s->layer_count);
+    for (uint32_t n = 0; n < s->layer_count; n++) {
+        const LcGlaze *l = &s->layers[n];
+        u32w(&w, l->older);
+        for (int k = 0; k < 3; k++)
+            write_pigment(&w, l->pigment[k]);
+    }
+    for (int i = 0; s->wash && i < s->w * s->h; i++) {
+        const LcWashCell *c = &s->wash[i];
+        if (!c->top && !c->moving.mass && !c->flakes.mass && !c->mobile[0].mass && !c->mobile[1].mass &&
+            !c->mobile[2].mass)
+            continue;
+        u32w(&w, (uint32_t)i);
+        u32w(&w, c->top);
+        u32w(&w, c->open);
+        for (int k = 0; k < 3; k++)
+            write_pigment(&w, c->mobile[k]);
+        write_flakes(&w, c->moving);
+        write_flakes(&w, c->flakes);
+    }
+    u32w(&w, hash(w.p, w.len));
+    if (w.bad || w.len > 256u * 1024 * 1024) {
+        free(w.p);
+        return false;
+    }
+    *out = (LcBytes){w.p, w.len};
+    return true;
+}
+bool lc_decode(LcSheet *target, const void *data, size_t size) {
+    if (!data || size < 4 || memcmp(data, "LCW3", 4))
+        return decode_pen(target, data, size);
+    if (size < 12 || size > 256u * 1024 * 1024)
+        return false;
+    Reader tail = {(const unsigned char *)data + size - 4, 4, 0, false};
+    if (u32r(&tail) != hash(data, size - 4))
+        return false;
+    Reader r = {data, size - 4, 4, false};
+    uint32_t base = u32r(&r);
+    LcSheet s = {0};
+    if (base > r.len - r.pos || !decode_pen(&s, r.p + r.pos, base))
+        return false;
+    r.pos += base;
+    for (int k = LC_BRUSH_WIDTH; k < LC_PARAMS; k++)
+        if (!lc_set(&s.settings, k, dr(&r)))
+            r.bad = true;
+    uint32_t brush = u32r(&r), tile = u32r(&r);
+    s.settings.brush = brush != 0;
+    s.settings.has_relief = tile != 0;
+    if (tile)
+        get(&r, s.settings.relief, 64);
+    read_tools(&r, &s.tools);
+    uint32_t has_wash = u32r(&r), count = u32r(&r);
+    if (brush > 1 || tile > 1 || has_wash > 1 || count > 8388608 || count > (r.len - r.pos) / 112 ||
+        (!has_wash && count) || (has_wash && !lc_enable_wash(&s)))
+        r.bad = true;
+    unsigned char *used = NULL;
+    if (count && !r.bad) {
+        s.layers = calloc(count, sizeof *s.layers);
+        used = calloc(count, 1);
+        if (!s.layers || !used)
+            r.bad = true;
+        s.layer_count = s.layer_capacity = count;
+    }
+    for (uint32_t n = 0; n < count && !r.bad; n++) {
+        LcGlaze *l = &s.layers[n];
+        l->older = u32r(&r);
+        if (l->older > n || (l->older && used[l->older - 1]++))
+            r.bad = true;
+        for (int k = 0; k < 3; k++)
+            l->pigment[k] = read_pigment(&r);
+    }
+    uint32_t next = 0;
+    while (!r.bad && r.pos < r.len) {
+        uint32_t i = u32r(&r);
+        if (!has_wash || i < next || i >= (uint32_t)(s.w * s.h)) {
+            r.bad = true;
+            break;
+        }
+        next = i + 1;
+        LcWashCell *c = &s.wash[i];
+        c->top = u32r(&r);
+        uint32_t open = u32r(&r);
+        c->open = open != 0;
+        if (c->top > count || (c->top && used[c->top - 1]++) || open > 1 || (open && !c->top))
+            r.bad = true;
+        for (int k = 0; k < 3; k++)
+            c->mobile[k] = read_pigment(&r);
+        c->moving = read_flakes(&r);
+        c->flakes = read_flakes(&r);
+    }
+    for (uint32_t n = 0; n < count && !r.bad; n++)
+        if (!used[n])
+            r.bad = true;
+    free(used);
+    if (r.bad) {
+        lc_destroy(&s);
+        return false;
+    }
     lc_destroy(target);
     *target = s;
     return true;

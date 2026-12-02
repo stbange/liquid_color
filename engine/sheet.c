@@ -37,7 +37,27 @@ const LcParameter lc_parameters[LC_PARAMS] = {
     {"dwell", "Stationary flow", "uL/s", FIT, LC_NIB, .005, .5, .060},
     {"lineLoad", "Moving film load", "uL/mm", FIT, LC_NIB, .001, .1, .0117},
     {"bridgeSpeed", "Bridge speed scale", "mm/s", EST, LC_NIB, .1, 15, .8},
-    {"activity", "Water activity", "ratio", FIT, LC_INK, .55, 1, 1}};
+    {"activity", "Water activity", "ratio", FIT, LC_INK, .55, 1, 1},
+    {"brushWidth", "Bundle diameter", "mm", MEAS, LC_NIB, .3, 18, 3},
+    {"length", "Exposed bristles", "mm", MEAS, LC_NIB, 3, 50, 16},
+    {"stiffness", "Bundle stiffness", "N/mm", EST, LC_NIB, .05, 2, .4},
+    {"splay", "Maximum splay", "ratio", EST, LC_NIB, 0, 2, .65},
+    {"brushCapacity", "Brush capacity", "uL", EST, LC_NIB, 1, 300, 35},
+    {"release", "Brush transfer", "1/s", EST, LC_NIB, .05, 5, .8},
+    {"liftable", "Liftable fraction", "ratio", EST, LC_INK, 0, 1, .65},
+    {"granulation", "Granulating fraction", "ratio", EST, LC_INK, 0, 1, .35},
+    {"flakes", "Flake concentration", "g/L", EST, LC_INK, 0, 15, 0},
+    {"flakeSize", "Flake diameter", "um", EST, LC_INK, 3, 80, 20},
+    {"settling", "Flake settling at 20 um", "1/s", EST, LC_INK, .001, 2, .12},
+    {"flakeTilt", "Mean flake tilt", "deg", EST, LC_INK, 0, 60, 22},
+    {"flakeSpread", "Orientation spread", "deg", EST, LC_INK, 2, 45, 12},
+    {"absorbR", "Red absorption K", "1/coat", MEAS, LC_INK, 0, 20, 0},
+    {"absorbG", "Green absorption K", "1/coat", MEAS, LC_INK, 0, 20, 0},
+    {"absorbB", "Blue absorption K", "1/coat", MEAS, LC_INK, 0, 20, 0},
+    {"scatterR", "Red scattering S", "1/coat", MEAS, LC_INK, 0, 20, 0},
+    {"scatterG", "Green scattering S", "1/coat", MEAS, LC_INK, 0, 20, 0},
+    {"scatterB", "Blue scattering S", "1/coat", MEAS, LC_INK, 0, 20, 0},
+    {"dropVolume", "Water drop", "uL", EST, LC_NIB, .25, 60, 8}};
 static const double pi = 3.14159265358979323846;
 static double clamp(double x, double lo, double hi) {
     return fmax(lo, fmin(hi, x));
@@ -116,6 +136,9 @@ bool lc_init(LcSheet *s, int w, int h, double width_mm) {
 void lc_destroy(LcSheet *s) {
     free(s->cells);
     free(s->flux);
+    free(s->wash);
+    free(s->wash_flux);
+    free(s->layers);
     *s = (LcSheet){0};
 }
 void lc_refill(LcSheet *s) {
@@ -128,6 +151,16 @@ void lc_refill(LcSheet *s) {
     l->cartridge = volume - l->feed;
     l->pen_concentration = s->settings.v[LC_CONCENTRATION];
     l->pen_ink = s->settings.ink;
+    LcPaintTools *t = &s->tools;
+    t->flake_waste += t->flake_cartridge + t->flake_feed + t->flake_retained;
+    t->flake_retained = 0;
+    t->flake_cartridge = l->cartridge * s->settings.v[LC_FLAKE_LOAD];
+    t->flake_feed = l->feed * s->settings.v[LC_FLAKE_LOAD];
+    t->flake_supplied += t->flake_cartridge + t->flake_feed;
+    t->pen_flake_size = s->settings.v[LC_FLAKE_SIZE];
+    t->pen_flake_rate = s->settings.v[LC_FLAKE_RATE] * pow(t->pen_flake_size / 20., 2);
+    t->pen_flake_tilt = s->settings.v[LC_FLAKE_TILT];
+    t->pen_flake_spread = s->settings.v[LC_FLAKE_SPREAD];
     l->introduced += volume;
     l->supplied[l->pen_ink] += volume * l->pen_concentration;
 }
@@ -135,6 +168,16 @@ static void replenish(LcSheet *s, double dt) {
     LcLedger *l = &s->ledger;
     double rate = s->settings.v[LC_FEED] * 3.8 / s->settings.v[LC_VISCOSITY];
     double amount = fmin(l->cartridge, fmin(fmax(0, .12 - l->feed), dt * rate));
+    LcPaintTools *t = &s->tools;
+    if (t->flake_cartridge || t->flake_feed) {
+        double transferred = l->cartridge > 0 ? t->flake_cartridge * amount / l->cartridge : 0;
+        t->flake_cartridge -= transferred;
+        t->flake_feed += transferred;
+        double settle = -expm1(-dt * t->pen_flake_rate);
+        t->flake_retained += (t->flake_cartridge + t->flake_feed) * settle;
+        t->flake_cartridge *= 1 - settle;
+        t->flake_feed *= 1 - settle;
+    }
     l->cartridge -= amount;
     l->feed += amount;
 }
@@ -158,6 +201,8 @@ double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double
         !isfinite(speed) || dt <= 0 || x < 0 || y < 0 || x >= s->width_mm ||
         y >= s->width_mm * s->h / s->w)
         return 0;
+    if (s->settings.brush)
+        return lc_brush_mark(s, x, y, force, tilt, dt, speed);
     const double *v = s->settings.v;
     double cell = s->width_mm / s->w;
     double radius = .5 * (v[LC_TIP] + v[LC_FLEX] * clamp(force, 0, 1));
@@ -185,6 +230,10 @@ double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double
     double amount = fmin(s->ledger.feed, demand * dt);
     if (sum <= 0 || amount <= 0)
         return 0;
+    double flakes = s->tools.flake_feed * amount / s->ledger.feed;
+    if (flakes > 0 && !lc_enable_wash(s))
+        return 0;
+    s->tools.flake_feed -= flakes;
     s->ledger.feed -= amount;
     double fluidity = 3.8 / v[LC_VISCOSITY];
     s->max_fluidity = fmax(s->max_fluidity, fluidity);
@@ -202,6 +251,8 @@ double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double
                 (float)((c->mobile[k] * c->binding[k] + color * v[LC_STAIN]) / (c->mobile[k] + color));
             c->surface += (float)dw;
             c->mobile[k] += (float)color;
+            if (flakes > 0)
+                lc_deposit_flakes(s, j * s->w + i, flakes * dw / amount);
             unsigned old = c->order;
             unsigned other[2], n = 0;
             for (unsigned m = 0; m < 3; m++) {
@@ -223,7 +274,10 @@ void lc_line(LcSheet *s, double x0, double y0, double x1, double y1, double forc
     double distance = hypot(x1 - x0, y1 - y0);
     if (!isfinite(distance) || !isfinite(dt) || dt <= 0)
         return;
-    double spacing = fmax(.025, fmin(s->width_mm / s->w * .55, s->settings.v[LC_TIP] * .35));
+    double tip = s->settings.v[s->settings.brush ? LC_BRUSH_WIDTH : LC_TIP];
+    double spacing = s->settings.brush
+                         ? fmax(s->width_mm / s->w * .55, tip * .16)
+                         : fmax(.025, fmin(s->width_mm / s->w * .55, s->settings.v[LC_TIP] * .35));
     int n = (int)clamp(ceil(distance / spacing), 1, 16384);
     for (int i = 1; i <= n; i++) {
         double t = (double)i / n;
@@ -253,6 +307,8 @@ static void flow(LcSheet *s, int at, int to, double factor, double slope, double
         return;
     LcCell *src = q > 0 ? a : b;
     double fraction = q / fmax(1e-20, src->surface);
+    if (s->wash)
+        lc_wash_flow(s, at, to, q > 0 ? at : to, fraction);
     s->flux[at].water -= (float)q;
     s->flux[to].water += (float)q;
     for (int k = 0; k < LC_COLORS; k++) {
@@ -284,6 +340,8 @@ static void transport_step(LcSheet *s, double dt) {
         r.x1++;
     if (r.y1 < s->h)
         r.y1++;
+    if (s->wash && (s->tools.supplied[0] || s->tools.supplied[1] || s->tools.supplied[2]))
+        lc_wash_disperse(s, r, fx, fy, area);
     for (int y = r.y0; y < r.y1; y++)
         for (int x = r.x0; x < r.x1; x++) {
             int i = y * s->w + x;
@@ -333,6 +391,8 @@ static void transport_step(LcSheet *s, double dt) {
                 c->mobile[k] = (float)(m - bound);
                 c->bound[k] += (float)bound;
             }
+            if (s->wash)
+                lc_wash_step(s, i, fmax(0, f->water), area, dt);
             *f = (LcFlux){0};
             if (c->surface > 0 || c->pore > 0)
                 include(&s->active, x, y);
@@ -343,6 +403,8 @@ void lc_step(LcSheet *s) {
     double dt = 1. / LC_HZ;
     s->tick++;
     replenish(s, dt);
+    if (s->wash)
+        lc_refresh_paper(s);
     if (lc_rect_empty(s->active))
         return;
     const double *v = s->settings.v;
@@ -376,6 +438,7 @@ LcBalance lc_balance(const LcSheet *s) {
     for (int k = 0; k < LC_COLORS; k++)
         b.color[k] += l->discarded[k];
     b.color[l->pen_ink] += (l->cartridge + l->feed) * l->pen_concentration;
+    lc_wash_totals(s, &b);
     return b;
 }
 double lc_smudge_mass(const LcSheet *s) {
@@ -387,8 +450,11 @@ double lc_smudge_mass(const LcSheet *s) {
 }
 void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
     const LcCell *c = &s->cells[y * s->w + x];
-    if (!c->surface && !c->pore && !c->bound[0] && !c->bound[1] && !c->bound[2] && !c->mobile[0] &&
-        !c->mobile[1] && !c->mobile[2]) {
+    const LcWashCell *wash = s->wash ? &s->wash[y * s->w + x] : NULL;
+    bool painted =
+        wash && (wash->top || wash->mobile[0].mass || wash->mobile[1].mass || wash->mobile[2].mass);
+    if (!painted && !c->surface && !c->pore && !c->bound[0] && !c->bound[1] && !c->bound[2] &&
+        !c->mobile[0] && !c->mobile[1] && !c->mobile[2]) {
         rgba[0] = rgba[1] = rgba[2] = 255;
         rgba[3] = 0;
         return;
@@ -411,9 +477,21 @@ void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
         for (int j = 0; j < 3; j++)
             above[j] += c->bound[k] * invarea * dye[k][j];
     }
-    for (int j = 0; j < 3; j++) {
-        double reflectance = exp(-density[j]) + carbon * exp(-2 * above[j]);
-        rgba[j] = (unsigned char)lrint(255 * fmin(1., reflectance));
+    double rgb[3];
+    for (int j = 0; j < 3; j++)
+        rgb[j] = fmin(1., exp(-density[j]) + carbon * exp(-2 * above[j]));
+    if (painted) {
+        const double paper[3] = {.977, .963, .920};
+        for (int j = 0; j < 3; j++) {
+            double signal = rgb[j] * paper[j];
+            rgb[j] = signal <= .04045 ? signal / 12.92 : pow((signal + .055) / 1.055, 2.4);
+        }
+        lc_wash_color(s, y * s->w + x, 1 / invarea, rgb);
+        for (int j = 0; j < 3; j++)
+            rgb[j] =
+                (rgb[j] <= .0031308 ? 12.92 * rgb[j] : 1.055 * pow(rgb[j], 1. / 2.4) - .055) / paper[j];
     }
+    for (int j = 0; j < 3; j++)
+        rgba[j] = (unsigned char)lrint(255 * fmin(1., rgb[j]));
     rgba[3] = (unsigned char)lrint(255 * fmin(1., (c->surface + .10 * c->pore) * invarea * 14));
 }

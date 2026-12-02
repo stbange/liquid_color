@@ -11,7 +11,7 @@ debug.sethook(function(_, n)
 end, "l")
 local pack = chunk()
 lines(pack.pressure)
-assert(pack.api == 1 and #pack.nibs == 4 and #pack.inks == 3 and #pack.papers == 2)
+assert(pack.api == 1 and #pack.nibs == 10 and #pack.inks == 7 and #pack.papers == 4)
 for _, ink in ipairs(pack.inks) do assert(ink.color >= 0 and ink.color <= 2 and ink.values.concentration > 0) end
 assert(pack.pressure(0, -70) == 0 and pack.pressure(1, 80) == 1)
 assert(pack.pressure(.5, 0) == .5 and pack.pressure(.5, 50) > .5)

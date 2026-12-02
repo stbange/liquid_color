@@ -9,18 +9,17 @@
 #define GL_FUNCTIONS(X)                                                                                \
     X(void, ActiveTexture, (GLenum))                                                                   \
     X(void, BindTexture, (GLenum, GLuint))                                                             \
-    X(void, GenTextures, (GLsizei, GLuint *)) X(void, DeleteTextures, (GLsizei, const GLuint *)) X(    \
-        void, TexParameteri,                                                                           \
-        (GLenum, GLenum, GLint)) X(void, TexImage2D,                                                   \
-                                   (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum,     \
-                                    const void *)) X(void, TexSubImage2D,                              \
-                                                     (GLenum, GLint, GLint, GLint, GLsizei, GLsizei,   \
-                                                      GLenum, GLenum, const void *))                   \
-        X(GLuint, CreateShader,                                                                        \
-          (GLenum)) X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *))     \
+    X(void, GenTextures, (GLsizei, GLuint *))                                                          \
+    X(void, DeleteTextures, (GLsizei, const GLuint *))                                                 \
+    X(void, TexParameteri, (GLenum, GLenum, GLint)) X(                                                 \
+        void, TexImage2D,                                                                              \
+        (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum,                                \
+         const void *)) X(void, TexSubImage2D,                                                         \
+                          (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum,              \
+                           const void *)) X(GLuint, CreateShader, (GLenum))                            \
+        X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *))                 \
             X(void, CompileShader, (GLuint)) X(void, GetShaderiv, (GLuint, GLenum, GLint *)) X(        \
-                void,                                                                                  \
-                GetShaderInfoLog,                                                                      \
+                void, GetShaderInfoLog,                                                                \
                 (GLuint, GLsizei, GLsizei *, GLchar *)) X(GLuint, CreateProgram, (void))               \
                 X(void, AttachShader, (GLuint, GLuint)) X(void, LinkProgram, (GLuint)) X(              \
                     void,                                                                              \
@@ -83,7 +82,8 @@ typedef struct {
     unsigned char color[4];
 } Vertex;
 struct LcRenderer {
-    GLuint program, vao, vbo, ebo, font, sheet, grain;
+    GLuint program, vao, vbo, ebo, font, sheet, grain, flakes;
+    bool wash_map;
     GLint viewport, image, mode, page, light, object, physical, tooth;
     int w, h;
     unsigned char *upload;
@@ -146,10 +146,11 @@ static bool load_grain(Studio *a) {
     lcglActiveTexture(GL_TEXTURE1);
     if (r->grain)
         lcglDeleteTextures(1, &r->grain);
-    if (p && p->has_tile) {
+    if (a->sheet.settings.has_relief || (p && p->has_tile)) {
+        const unsigned char *relief = a->sheet.settings.has_relief ? a->sheet.settings.relief : p->tile;
         unsigned char tile[64 * 4];
         for (int j = 0; j < 64; j++) {
-            memset(tile + j * 4, p->tile[j], 3);
+            memset(tile + j * 4, relief[j], 3);
             tile[j * 4 + 3] = 255;
         }
         r->grain = texture(8, 8, tile, true);
@@ -209,6 +210,7 @@ bool lc_render_init(Studio *a) {
     UNIFORM(tooth, "tooth");
     lcglUniform1i(r->image, 0);
     lcglUniform1i(lcglGetUniformLocation(r->program, "grain"), 1);
+    lcglUniform1i(lcglGetUniformLocation(r->program, "flakeMap"), 2);
     lcglGenVertexArrays(1, &r->vao);
     lcglBindVertexArray(r->vao);
     lcglGenBuffers(1, &r->vbo);
@@ -236,6 +238,10 @@ bool lc_render_init(Studio *a) {
     nk_font_atlas_end(&r->atlas, nk_handle_id((int)r->font), &r->null);
     nk_init_default(&a->nk, &a->body->handle);
     nk_buffer_init_default(&r->cmds);
+    unsigned char clear[4] = {0};
+    r->flakes = texture(1, 1, clear, false);
+    lcglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    lcglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     r->sheet = texture(1, 1, NULL, false);
     lc_full_dirty(&a->sheet);
     return load_grain(a);
@@ -251,7 +257,19 @@ static void upload(Studio *a) {
         load_grain(a);
     lcglActiveTexture(GL_TEXTURE0);
     lcglBindTexture(GL_TEXTURE_2D, r->sheet);
-    if (r->w != s->w || r->h != s->h) {
+    bool resized = r->w != s->w || r->h != s->h;
+    bool has_flakes = s->wash && s->tools.flake_supplied > 0;
+    if (r->wash_map != has_flakes || (resized && has_flakes)) {
+        unsigned char blank[4] = {0};
+        r->wash_map = has_flakes;
+        lcglActiveTexture(GL_TEXTURE2);
+        lcglBindTexture(GL_TEXTURE_2D, r->flakes);
+        lcglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, has_flakes ? s->w : 1, has_flakes ? s->h : 1, 0,
+                       GL_RGBA, GL_UNSIGNED_BYTE, has_flakes ? NULL : blank);
+        lcglActiveTexture(GL_TEXTURE0);
+        lc_full_dirty(s);
+    }
+    if (resized) {
         lcglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, s->w, s->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
         r->w = s->w;
         r->h = s->h;
@@ -274,6 +292,16 @@ static void upload(Studio *a) {
         for (int x = d.x0; x < d.x1; x++, p += 4)
             lc_ink_pixel(s, x, y, p);
     lcglTexSubImage2D(GL_TEXTURE_2D, 0, d.x0, d.y0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, r->upload);
+    if (has_flakes) {
+        p = r->upload;
+        for (int y = d.y0; y < d.y1; y++)
+            for (int x = d.x0; x < d.x1; x++, p += 4)
+                lc_flake_pixel(s, y * s->w + x, p);
+        lcglActiveTexture(GL_TEXTURE2);
+        lcglBindTexture(GL_TEXTURE_2D, r->flakes);
+        lcglTexSubImage2D(GL_TEXTURE_2D, 0, d.x0, d.y0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, r->upload);
+        lcglActiveTexture(GL_TEXTURE0);
+    }
     s->dirty = (LcRect){LC_MAX_DIM, LC_MAX_DIM, 0, 0};
 }
 static void uniforms(Studio *a, int viewport_w, int viewport_h, Box page) {
@@ -291,6 +319,8 @@ static void uniforms(Studio *a, int viewport_w, int viewport_h, Box page) {
     lcglUniform2f(r->physical, (float)a->sheet.width_mm,
                   (float)(a->sheet.width_mm * a->sheet.h / a->sheet.w));
     lcglUniform1f(r->tooth, (float)v[LC_TOOTH]);
+    lcglActiveTexture(GL_TEXTURE2);
+    lcglBindTexture(GL_TEXTURE_2D, r->flakes);
     lcglActiveTexture(GL_TEXTURE1);
     lcglBindTexture(GL_TEXTURE_2D, r->grain);
     lcglActiveTexture(GL_TEXTURE0);
@@ -406,8 +436,8 @@ void lc_render_close(Studio *a) {
         nk_buffer_free(&r->cmds);
     if (r->atlas.permanent.alloc)
         nk_font_atlas_clear(&r->atlas);
-    GLuint tex[] = {r->sheet, r->font, r->grain};
-    lcglDeleteTextures(3, tex);
+    GLuint tex[] = {r->sheet, r->font, r->grain, r->flakes};
+    lcglDeleteTextures(4, tex);
     GLuint buf[] = {r->vbo, r->ebo};
     lcglDeleteBuffers(2, buf);
     lcglDeleteVertexArrays(1, &r->vao);

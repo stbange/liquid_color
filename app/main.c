@@ -8,7 +8,7 @@
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #include <emscripten/heap.h>
-static bool measuring;
+static bool measuring, wash_benchmark;
 #endif
 
 static Studio studio;
@@ -95,10 +95,13 @@ EMSCRIPTEN_KEEPALIVE int lc_browser_benchmark(int scene, int frame_number) {
     if (frame_number == 0) {
         if (!lc_bench_seed(&studio.sheet, studio.output == 2048 ? 768 : 512, scene != 0))
             return 0;
+        if (wash_benchmark && !lc_bench_watercolor(&studio.sheet, studio.builtin))
+            return 0;
         studio.accum = 0;
         lc_update_view(&studio);
     }
     lc_bench_stroke(&studio.sheet, frame_number);
+    lc_advance(&studio, 1. / 60);
     return 1;
 }
 EMSCRIPTEN_KEEPALIVE int lc_browser_file(int type, const char *path) {
@@ -126,7 +129,8 @@ EMSCRIPTEN_KEEPALIVE double lc_browser_metric(int k) {
     case 1:
         return s->tick;
     case 2:
-        return s->ledger.introduced - s->ledger.waste - s->ledger.cartridge - s->ledger.feed;
+        return s->ledger.introduced - s->ledger.waste - s->ledger.cartridge - s->ledger.feed -
+               s->tools.water;
     case 3:
         return a->history.nu;
     case 4:
@@ -159,6 +163,25 @@ EMSCRIPTEN_KEEPALIVE double lc_browser_metric(int k) {
         return a->output;
     case 18:
         return (double)emscripten_get_heap_size();
+    case 19:
+        return s->settings.brush;
+    case 20:
+        return s->tools.water;
+    case 21: {
+        double deposited = 0;
+        for (int p = 0; p < 3; p++)
+            deposited += s->tools.supplied[p] - s->tools.waste[p] - s->tools.color[p].mass;
+        return deposited;
+    }
+    case 22:
+        return s->tools.mode;
+    case 23:
+        return s->tools.flake_supplied - s->tools.flake_waste - s->tools.flake_retained -
+               s->tools.flake_cartridge - s->tools.flake_feed;
+    case 24:
+        return s->layer_count;
+    case 25:
+        return a->drop_next;
     default:
         return -1;
     }
@@ -173,6 +196,10 @@ EMSCRIPTEN_KEEPALIVE void lc_browser_visibility(int hidden) {
 }
 #endif
 static void advance_to(Studio *a, Uint64 stamp) {
+#ifdef __EMSCRIPTEN__
+    if (measuring)
+        return;
+#endif
     if (stamp > previous) {
         if (!background)
             lc_advance(a, (stamp - previous) * 1e-9);
@@ -232,6 +259,7 @@ int main(int argc, char **argv) {
 #ifdef __EMSCRIPTEN__
     (void)argc;
     (void)argv;
+    wash_benchmark = EM_ASM_INT({ return Module["washBenchmark"] ? 1 : 0; });
     w = EM_ASM_INT({ return window.innerWidth; });
     h = EM_ASM_INT({ return window.innerHeight; });
     a->touch_mode =

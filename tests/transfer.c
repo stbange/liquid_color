@@ -1,6 +1,7 @@
 #include "liquid.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 int main(int argc, char **argv) {
     if (argc != 3)
         return 1;
@@ -15,6 +16,53 @@ int main(int argc, char **argv) {
             lc_step(&s);
         s.paused = true;
         ok = lc_encode(&s, &b) && lc_save_file(argv[2], b.data, b.size);
+    } else if (!strcmp(argv[1], "write-materials") && lc_init(&s, 192, 128, 60)) {
+        s.seed = 41863;
+        strcpy(s.settings.ids[1], "gold-flake");
+        s.settings.ink = 2;
+        s.settings.v[LC_FLAKE_LOAD] = 6;
+        s.settings.v[LC_FLAKE_TILT] = 25;
+        lc_refill(&s);
+        lc_line(&s, 5, 7, 18, 8, .7, 0, .7);
+        s.settings.brush = true;
+        strcpy(s.settings.ids[0], "round-brush");
+        strcpy(s.settings.ids[1], "ultramarine");
+        s.settings.ink = 1;
+        s.settings.v[LC_FLAKE_LOAD] = 0;
+        s.settings.v[LC_CONCENTRATION] = 8;
+        s.settings.v[LC_KR] = .86;
+        s.settings.v[LC_KG] = .86;
+        s.settings.v[LC_KB] = .06;
+        s.settings.v[LC_SR] = .005;
+        s.settings.v[LC_SG] = .005;
+        s.settings.v[LC_SB] = .09;
+        lc_load_brush(&s, LC_LOAD_PAINT);
+        lc_line(&s, 5, 18, 19, 19, .65, 0, .75);
+        for (int i = 0; i < 32; i++)
+            lc_step(&s);
+        s.paused = true;
+        ok = lc_encode(&s, &b) && lc_save_file(argv[2], b.data, b.size);
+    } else if (!strcmp(argv[1], "verify-materials") && lc_read_file(argv[2], 192u * 1024 * 1024, &b) &&
+               lc_decode(&s, b.data, b.size) && s.wash) {
+        double right = 0;
+        for (int j = 0; j < s.h; j++)
+            for (int i = s.w / 2; i < s.w; i++) {
+                const LcWashCell *c = &s.wash[j * s.w + i];
+                right += c->mobile[1].mass;
+                for (uint32_t n = c->top; n; n = s.layers[n - 1].older)
+                    right += s.layers[n - 1].pigment[1].mass;
+            }
+        LcBalance balance = lc_balance(&s);
+        ok = s.seed == 41863 && s.paused && s.tick == 32 && s.settings.brush && right > .01 &&
+             s.layer_count && s.tools.color[1].mass > 0 && s.tools.flake_retained > 0 &&
+             fabs(balance.flakes - s.tools.flake_supplied) < .001 * s.tools.flake_supplied &&
+             fabs(balance.pigment[1] - s.tools.supplied[1]) < .001 * s.tools.supplied[1];
+    } else if (!strcmp(argv[1], "verify-wash") && lc_read_file(argv[2], 192u * 1024 * 1024, &b) &&
+               lc_decode(&s, b.data, b.size)) {
+        LcBalance balance = lc_balance(&s);
+        ok = s.settings.brush && s.layer_count && s.tools.water > 0 && s.tools.supplied[1] > 0 &&
+             fabs(balance.pigment[1] - s.tools.supplied[1]) < .001 * s.tools.supplied[1] &&
+             !memcmp(b.data, "LCW3", 4);
     } else if (!strcmp(argv[1], "verify") && lc_read_file(argv[2], 192u * 1024 * 1024, &b) &&
                lc_decode(&s, b.data, b.size)) {
         /* The native fixture occupies x=30..45; the browser adds a separate stroke to its right. */

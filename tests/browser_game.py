@@ -55,6 +55,19 @@ def select_file(page, position, path):
     info.value.set_files(path)
     page.wait_for_timeout(180)
 
+def export_pngs(page, prefix, width, open_menu, press):
+    images=[]
+    for offset, name in [(230,"clean"),(80,"lit")]:
+        open_menu()
+        with page.expect_download() as downloaded:
+            press(page.viewport_size["width"]-offset,377)
+        path=args.output/(prefix+name+".png")
+        downloaded.value.save_as(path)
+        raw=path.read_bytes()
+        assert raw[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(raw[16:20],'big')==width
+        images.append(raw)
+    assert images[0]!=images[1]
+
 def desktop(browser):
     context=browser.new_context(viewport={"width":1160,"height":780},accept_downloads=True)
     page=context.new_page()
@@ -106,7 +119,7 @@ def desktop(browser):
     pack=source.read_text().replace('id = "studio"','id = "field"').replace("tip=0.48","tip=0.61")
     pack=pack.replace('id="vellum"', 'tile={'+','.join(['156']*64)+'}, id="vellum"')
     pack = pack.replace("return {", "local pack = {", 1)
-    pack += '\npack.inks[4] = {id="umber", name="Umber dye", color=1, values={stain=0.15}}\nreturn pack\n'
+    pack += '\npack.inks[#pack.inks+1] = {id="umber", name="Umber dye", color=1, values={stain=0.15}}\nreturn pack\n'
     local.write_text(pack)
     menu(page)
     select_file(page,(1010,475),local)
@@ -130,23 +143,61 @@ def desktop(browser):
     wait_metric(page,13,"==",0)
     page.set_viewport_size({"width":1160,"height":780})
     wait_metric(page,5,"==",0)
-    for x,name in [(930,"clean"),(1080,"lit")]:
+    export_pngs(page, "", 2048, lambda: menu(page), lambda x,y: click(page,x,y))
+    # Load a wet watercolor, edit the sheet, and let the native reader verify its quantities.
+    click(page,1085,93)
+    wait_metric(page,19,"==",1)
+    click(page,947,378)
+    click(page,1016,316)
+    wait_metric(page,16,"==",1)
+    stroke(page,.2)
+    wait_metric(page,21,">",.02)
+    if metric(page,12):
         menu(page)
-        with page.expect_download() as item: click(page,x,377)
-        dest=args.output/(name+".png");item.value.save_as(dest)
-        raw=dest.read_bytes()
-        assert raw[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(raw[16:20],'big')==2048
-    assert (args.output/"clean.png").read_bytes()!=(args.output/"lit.png").read_bytes()
+        click(page,940,216)
+        wait_metric(page,12,"==",0)
+    wait_metric(page,24,">",0)
+    click(page,1010,513)
+    wait_metric(page,25,"==",1)
+    x,y,w,h=[metric(page,i) for i in [7,8,9,10]]
+    click(page,x+w*.29,y+h*.51)
+    wait_metric(page,25,"==",0)
+    page.keyboard.press("Control+s")
+    page.wait_for_timeout(500)
+    page.reload()
+    page.wait_for_function("() => document.getElementById('boot').hidden")
+    wait_metric(page,19,"==",1)
+    wait_metric(page,21,">",.02)
+    page.screenshot(path=args.output/"watercolor.png")
+    if args.transfer:
+        menu(page)
+        with page.expect_download() as downloaded: click(page,1075,314)
+        project=args.output/"wash.lcw"
+        downloaded.value.save_as(project)
+        subprocess.run([transfer,"verify-wash",project],check=True)
+        project=args.output/"native-materials.lcw"
+        subprocess.run([transfer,"write-materials",project],check=True)
+        menu(page)
+        select_file(page,(940,314),project)
+        wait_metric(page,1,"==",32)
+        assert metric(page,19) and metric(page,23)>0 and metric(page,12)
+        stroke(page,.62)
+        menu(page)
+        with page.expect_download() as downloaded: click(page,1075,314)
+        returned=args.output/"returned-materials.lcw"
+        downloaded.value.save_as(returned)
+        subprocess.run([transfer,"verify-materials",returned],check=True)
+    export_pngs(page, "wash-", 2048, lambda: menu(page), lambda x,y: click(page,x,y))
     assert not errors, errors
     benchmark(page,"desktop")
     context.close()
 
 def benchmark(page, name):
-    page.goto(args.url+"?benchmark",wait_until="domcontentloaded")
+    page.goto(args.url+"?benchmark=watercolor",wait_until="domcontentloaded")
     report=page.locator("#benchReport")
-    report.wait_for(state="visible",timeout=120000)
+    report.wait_for(state="visible",timeout=300000)
     data=json.loads(report.inner_text())
-    assert len(data["cases"])==2 and all(r["p95_ms"]>0 and r["simulation_ticks"]>0 and r["wasm_heap_bytes"]>0 for r in data["cases"])
+    assert data["watercolor"] and len(data["cases"])==2 and all(r["p95_ms"]>0 and r["simulation_ticks"]>0 and r["wasm_heap_bytes"]>0 for r in data["cases"])
     (args.output/(name+"-frame-times.json")).write_text(json.dumps(data,indent=2))
 
 def touchscreen(browser):
@@ -170,7 +221,34 @@ def touchscreen(browser):
     touch("touchStart",[(3,350,28)]);touch("touchEnd",[])
     wait_metric(page,13,"==",1)
     page.screenshot(path=args.output/"touch.png")
-    if not args.public: benchmark(page,"touch")
+    def tap(x,y):
+        touch("touchStart",[(17,x,y)])
+        touch("touchEnd",[])
+    tap(305,93)
+    wait_metric(page,19,"==",1)
+    tap(214,316)
+    wait_metric(page,16,"==",1)
+    tap(136,378)
+    tap(350,28)
+    wait_metric(page,13,"==",0)
+    x,y,w,h=[metric(page,i) for i in [7,8,9,10]]
+    touch("touchStart",[(18,x+.44*w,y+.53*h)])
+    touch("touchMove",[(18,x+.68*w,y+.58*h)])
+    touch("touchEnd",[])
+    wait_metric(page,21,">",.01)
+    tap(284,28)
+    wait_metric(page,14,"==",1)
+    tap(171,134)
+    wait_metric(page,14,"==",0)
+    page.wait_for_timeout(500)
+    page.reload()
+    page.wait_for_function("() => document.getElementById('boot').hidden")
+    wait_metric(page,19,"==",1)
+    wait_metric(page,21,">",.01)
+    page.screenshot(path=args.output/"touch-watercolor.png")
+    if not args.public:
+        export_pngs(page, "touch-wash-", 1024, lambda: tap(284,28), tap)
+        benchmark(page,"touch")
     context.close()
 
 with sync_playwright() as pw:
@@ -184,7 +262,7 @@ with sync_playwright() as pw:
             for number, page in enumerate(context.pages):
                 prefix=args.output/f"failure-{index}-{number}"
                 page.screenshot(path=prefix.with_suffix(".png"),timeout=5000)
-                state=page.evaluate("() => window.Module && typeof Module._lc_browser_metric === 'function' ? Array.from({length:19},(_,i)=>Module._lc_browser_metric(i)) : []")
+                state=page.evaluate("() => window.Module && typeof Module._lc_browser_metric === 'function' ? Array.from({length:26},(_,i)=>Module._lc_browser_metric(i)) : []")
                 prefix.with_suffix(".json").write_text(json.dumps({"url":page.url,"metrics":state}))
         raise
     finally:

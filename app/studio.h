@@ -32,6 +32,7 @@ typedef struct {
     unsigned pack_revision;
     char root[1024], user[1024], status[180], preset_name[LC_NAME], number[48];
     int group, param, advanced, drawer, menu, file_kind, preset_edit, number_for;
+    bool more_supplies, drop_next, drop_stroke;
     bool mobile, touch_mode, dragging, pen_down, pen_near, nav, quit, modified, preview, move_cap, unit;
     bool touch_ui, touch_scroll;
     float touch_start_y, touch_last_y;

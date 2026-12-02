@@ -103,7 +103,7 @@ Module['studioBench'] = function () {
       wasm_heap_bytes: Module['_lc_browser_metric'](18) });
     if (++scene < 2) { frame=0; intervals=[]; requestAnimationFrame(step); return; }
     Module['_lc_browser_benchmark'](-1,0);
-    const result = { browser: navigator.userAgent, output:Module['_lc_browser_metric'](17),
+    const result = { browser: navigator.userAgent, watercolor: Module.washBenchmark, output:Module['_lc_browser_metric'](17),
       viewport:[window.innerWidth,window.innerHeight], cases };
     const report = document.getElementById('benchReport');
     report.textContent=JSON.stringify(result,null,2); report.hidden=false;

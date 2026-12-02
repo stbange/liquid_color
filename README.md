@@ -2,13 +2,17 @@
 
 # Liquid Color
 
-Write on a physical sheet with a fountain pen. Ink comes from a finite cartridge and feed, spreads along the paper fibres, binds and dries at the room's temperature, humidity and pressure. Four nibs, three inks and two writing papers ship with the first studio. The paper rests on a lit support beside a movable pen cap. [Measurements, errors and performance results](docs/reference-bench.md)
+Write with a fountain pen or paint a watercolor wash on one physical sheet. A pen draws from a cartridge and feed. A brush carries water and pigment, and can pick color back up from the paper. Humidity, temperature and pressure govern drying. A directional lamp lights the sheet, its support and a movable pen cap. [Ink measurements](docs/reference-bench.md) · [Watercolor and shimmer measurements](docs/watercolor-bench.md)
 
 ## Write and save
 
 Draw directly on the sheet with a mouse, pen or finger. A tablet supplies pressure and tilt when available. Pick a nib, ink or paper in **Writing kit** on desktop. On a phone, tap **Tools**. Use two fingers to zoom and pan. The mouse wheel zooms around the pointer.
 
-**Advanced settings** opens the nib, ink, paper and room controls. The arrows select the next quantity in a group. Each quantity has a slider, numeric entry, unit, range and source default. Compare strokes draws the source pen above the edited pen. Save a named copy to keep a personal preset. In **Room & light**, select **Move pen cap**, place it on the sheet, then select the control again to resume writing.
+Choose **Watercolor** in the kit to use a round, flat, mop or rigger brush. Select **Cold press** or **Hot press**, then a paint. **Clean water** wets the sheet. **Damp lift** picks up accessible pigment, and **Rinse** empties the brush. **Water drop** places one measured drop at the next contact. For a glaze, let the first wash dry before applying the next color. Switching kits keeps your sheet.
+
+Choose **Fountain pen → More nibs & shimmer** for extra-fine and broad tips or **Gold shimmer**. On a dry shimmer stroke, rotate the lamp in Advanced to see deposited flakes catch the light.
+
+**Advanced settings** opens the active tool, material, paper and room controls. The arrows select the next quantity in a group. Each quantity has a slider, numeric entry, unit, range and source default. Compare strokes draws the source stroke above the edited stroke. Save a named copy to keep a personal preset. In **Room & light**, select **Move pen cap**, place it on the sheet, then select the control again to resume writing.
 
 **File → Save in studio** stores the wet sheet on this device. **Export sheet** writes a portable `.lcw` document. **Open sheet** restores the physical clock, material, pen and studio. **Pause drying** freezes the clock. **Advance 1 s** steps it deliberately. Undo and redo restore entire strokes. Use **Artwork** for the clean PNG or **Lit studio** to include the lighting, support and shadow. Desktop shortcuts include Ctrl/Cmd+S, Ctrl/Cmd+O and Ctrl/Cmd+Z.
 
@@ -36,13 +40,14 @@ Open `http://localhost:8000/`. The web build fetches each asset from the project
 
 ## Extend the studio
 
-Edit `scripts/studio.lua` beside the executable or import a local API 1 Lua pack from **File → Open Lua pack**. A pack registers nibs, inks, papers, an optional paper grain and a pressure callback. The C engine owns the simulation, document format, renderer and platform integration. [Pack format and units](docs/content-packs.md) · [Bundled Lua source](scripts/studio.lua)
+Edit `scripts/studio.lua` beside the executable or import a local API 1 Lua pack from **File → Open Lua pack**. A pack registers nibs, brushes, inks, watercolor pigments, paper grain and a pressure callback. The C engine owns the simulation, document format, renderer and platform integration. [Pack format and units](docs/content-packs.md) · [Bundled Lua source](scripts/studio.lua)
 
 ## Project records
 
 - [Detailed implementation plan, including brushes, watercolor, acrylic and oil](docs/implementation-plan.md)
 - [Physical reference bench and current limitations](docs/reference-bench.md)
 - [Scientific sources and calibration protocol](docs/calibration.md)
+- [Milestone 3 watercolor and shimmer checklist](openspec/changes/add-watercolor-and-shimmer/tasks.md)
 - [Milestones 0–2 OpenSpec checklist](openspec/changes/build-fountain-pen-studio/tasks.md)
 - [Coverage gates, reports and painting-session tests](docs/verification.md)
 

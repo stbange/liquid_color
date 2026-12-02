@@ -3,6 +3,7 @@ in vec4 tint;
 out vec4 pixel;
 uniform sampler2D image;
 uniform sampler2D grain;
+uniform sampler2D flakeMap;
 uniform int mode;
 uniform vec4 page;
 uniform vec4 light;
@@ -33,6 +34,18 @@ void main(){
         if(mode!=2){
             result*=clamp(0.91+0.09*light.w+0.035*dot(q-0.5,-l),0.65,1.15);
             result+=vec3(0.14,0.16,0.18)*ink.a*(0.4+0.6*max(0.0,l.y));
+        }
+        vec4 flake=texture(flakeMap,q);
+        if(flake.a>0.0){
+            float azimuth=flake.r*6.2831853, tilt=flake.g*1.5707963;
+            vec3 normal=vec3(cos(azimuth)*sin(tilt),sin(azimuth)*sin(tilt),cos(tilt));
+            vec3 lamp=mode==2 ? normalize(vec3(-0.5,-0.5,0.707107))
+                              : vec3(l*cos(elev),sin(elev));
+            vec3 halfVector=normalize(lamp+vec3(0,0,1));
+            float width=max(0.055,flake.b*1.0472);
+            float highlight=exp(-(1.0-max(0.0,dot(halfVector,normal)))/(width*width));
+            vec3 metal=vec3(0.96,0.74,0.30)*(0.24+0.76*highlight)*(mode==2?1.0:light.w);
+            result=mix(result,metal,flake.a);
         }
     }
     if(mode!=2 && object.z>0.0){

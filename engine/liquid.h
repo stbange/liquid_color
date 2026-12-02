@@ -38,6 +38,26 @@ typedef enum {
     LC_LINE_LOAD,
     LC_BRIDGE_SPEED,
     LC_ACTIVITY,
+    LC_BRUSH_WIDTH,
+    LC_BRUSH_LENGTH,
+    LC_STIFFNESS,
+    LC_SPLAY,
+    LC_BRUSH_CAP,
+    LC_RELEASE,
+    LC_LIFTABLE,
+    LC_GRANULATION,
+    LC_FLAKE_LOAD,
+    LC_FLAKE_SIZE,
+    LC_FLAKE_RATE,
+    LC_FLAKE_TILT,
+    LC_FLAKE_SPREAD,
+    LC_KR,
+    LC_KG,
+    LC_KB,
+    LC_SR,
+    LC_SG,
+    LC_SB,
+    LC_DROP_VOLUME,
     LC_PARAMS
 } LcParam;
 typedef struct {
@@ -49,6 +69,8 @@ extern const LcParameter lc_parameters[LC_PARAMS];
 typedef struct {
     double v[LC_PARAMS];
     uint32_t ink;
+    bool brush, has_relief;
+    unsigned char relief[64];
     char ids[3][LC_NAME], pack[LC_NAME], name[LC_NAME];
 } LcSettings;
 typedef struct {
@@ -69,6 +91,37 @@ typedef struct {
     double introduced, evaporated, backing, waste;
     double supplied[LC_COLORS], discarded[LC_COLORS];
 } LcLedger;
+/* Mass and the mass-weighted liftable and granulating fractions travel together. */
+typedef struct {
+    float mass, loose, grain, absorption[3], scattering[3];
+} LcPigment;
+typedef struct {
+    float mass, size, rate, tilt, spread;
+} LcFlakes;
+typedef struct {
+    LcPigment pigment[3];
+    uint32_t older;
+} LcGlaze;
+typedef struct {
+    LcPigment mobile[3];
+    LcFlakes moving, flakes;
+    uint32_t top;
+    bool open;
+    float relief;
+    uint64_t paper_revision;
+} LcWashCell;
+typedef struct {
+    LcPigment color[3];
+    LcFlakes flakes;
+} LcWashFlux;
+typedef enum { LC_LOAD_PAINT, LC_LOAD_WATER, LC_LOAD_LIFT, LC_RINSE } LcBrushLoad;
+typedef struct {
+    LcPigment color[3];
+    double water, supplied[3], waste[3];
+    double flake_cartridge, flake_feed, flake_retained, flake_supplied, flake_waste;
+    double pen_flake_size, pen_flake_rate, pen_flake_tilt, pen_flake_spread;
+    LcBrushLoad mode;
+} LcPaintTools;
 typedef struct {
     int w, h;
     double width_mm, max_fluidity;
@@ -78,11 +131,20 @@ typedef struct {
     LcLedger ledger;
     LcCell *cells;
     LcFlux *flux;
+    LcPaintTools tools;
+    uint64_t paper_revision;
+    uint32_t paper_seed;
+    bool paper_has_tile;
+    unsigned char paper_tile[64];
+    LcWashCell *wash;
+    LcWashFlux *wash_flux;
+    LcGlaze *layers;
+    uint32_t layer_count, layer_capacity;
     LcRect active, dirty;
     bool paused;
 } LcSheet;
 typedef struct {
-    double water, color[LC_COLORS], surface, pore;
+    double water, color[LC_COLORS], surface, pore, pigment[3], flakes;
 } LcBalance;
 typedef struct {
     unsigned char *data;
@@ -111,6 +173,22 @@ double lc_mark(LcSheet *s, double x_mm, double y_mm, double force, double tilt_d
 void lc_line(LcSheet *s, double x0, double y0, double x1, double y1, double force, double tilt_deg,
              double seconds);
 void lc_step(LcSheet *s);
+bool lc_enable_wash(LcSheet *s);
+void lc_load_brush(LcSheet *s, LcBrushLoad load);
+bool lc_water_drop(LcSheet *s, double x, double y, double volume);
+void lc_brush_axes(const LcSettings *p, double pressure, double *major, double *minor);
+double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, double dt,
+                     double speed);
+void lc_wash_disperse(LcSheet *s, LcRect bounds, double fx, double fy, double area);
+void lc_wash_flow(LcSheet *s, int at, int to, int source, double fraction);
+void lc_wash_step(LcSheet *s, int i, double fresh, double area, double dt);
+void lc_wash_color(const LcSheet *s, int i, double area, double rgb[3]);
+void lc_flake_pixel(const LcSheet *s, int i, unsigned char rgba[4]);
+void lc_deposit_flakes(LcSheet *s, int i, double mass);
+bool lc_push_glaze(LcSheet *s, uint32_t *head);
+void lc_refresh_paper(LcSheet *s);
+double lc_relief(const LcSheet *s, int x, int y);
+void lc_wash_totals(const LcSheet *s, LcBalance *b);
 LcBalance lc_balance(const LcSheet *s);
 void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]);
 double lc_smudge_mass(const LcSheet *s);
