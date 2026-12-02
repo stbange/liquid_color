@@ -8,7 +8,8 @@ typedef struct {
     double v[LC_PARAMS];
     bool has[LC_PARAMS];
     uint32_t ink;
-    bool paint, extra, has_tile;
+    LcMedium medium;
+    bool extra, has_tile;
     unsigned char tile[64];
 } LcPreset;
 typedef struct {
@@ -21,8 +22,9 @@ typedef struct {
 } LcCatalog;
 bool lc_catalog_load(LcCatalog **slot, const char *script, size_t size, char error[160]);
 void lc_catalog_free(LcCatalog *pack);
+bool lc_bench_acrylic(LcSheet *s, const LcCatalog *pack);
 bool lc_bench_watercolor(LcSheet *s, const LcCatalog *pack);
-int lc_first_preset(const LcCatalog *pack, int group, bool paint);
+int lc_first_preset(const LcCatalog *pack, int group, LcMedium medium);
 int lc_find_preset(const LcCatalog *pack, int group, const char *id);
 bool lc_choose(const LcCatalog *pack, LcSettings *s, int group, int index);
 double lc_response(LcCatalog *pack, double pressure, double tilt);

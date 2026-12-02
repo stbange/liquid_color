@@ -117,6 +117,8 @@ The watercolor studio is implemented on main. The release record reports brush g
 
 ### 4. Acrylic films
 
+The acrylic studio on main implements a measured-thickness drawdown, timed brush pickup, film formation on gessoed board, editable material properties and LCW4 wet documents. The release record distinguishes fitted thin-film times from thick-film predictions and lists the device checks still open. [Acrylic reference bench](acrylic-bench.md)
+
 1. Register a waterborne acrylic formulation and gessoed board. Store water, polymer solids and pigment independently per deposit. Derive a wet film thickness from amount, area and density. Reuse brush contact and introduce a filbert preset alongside the flat brush.
 2. As water evaporates or enters a porous ground, increase the solids fraction and model particle packing and film coalescence. Give each formulation its own temperature response and supported film-formation range. Fit open time under stated humidity, pressure, thickness and substrate conditions. Track how much material a controlled rebrush can still remove. A dry-looking skin and the film beneath it can have different states.
 3. Make wet-over-wet pickup and blending, edge retention and reduced pickup from a set film observable. Evolve surface height, color and gloss with water content and film state. Expose the supported binder fraction, viscosity, open-time parameters and finish in the acrylic submenu. Keep dry material and film age in the project through undo, save and accelerated time.
@@ -149,6 +151,10 @@ The watercolor studio is implemented on main. The release record reports brush g
 - **Performance.** Benchmark a moving nib with 10% of the sheet active and a page-wide wetting stress case. Provisionally target p95 frame time of 16.7 ms at 2048 px on the integrated-GPU laptop and 33.3 ms at 1024 px on the midrange phone for the first scene. Record peak memory, effective simulation resolution and simulation-time progress for both, plus input-to-visible latency on real devices. Test touch on Android Chrome and iOS Safari and pen axes on supported hardware.
 - **OpenSpec and Ponytail.** The ink release and the four later work packages each have a proposal, design, tasks and acceptance scenarios. Run `openspec validate --all --strict`. Archive a change after its implementation and artist scenarios pass. Use Ponytail when choosing whether to extend the existing transport, input path and test runner. [Project OpenSpec changes](../openspec/changes/) · [OpenSpec](https://github.com/Fission-AI/OpenSpec) · [Ponytail](https://github.com/DietrichGebert/ponytail)
 - **Delivery.** Work directly on `main`. GitHub Pages is already configured for Actions at the project URL. After the native matrix, unit thresholds and packaged web game tests pass, upload that exact web directory as a Pages artifact and deploy it using the official Pages actions with `pages: write` and `id-token: write` on the deployment job. Smoke-test the public index, Wasm, loose Lua, shaders and a stroke. Then update the status next to the README's top link. Ship the existing MIT license for original code and CC BY 4.0 for original art. Record the creator, source URL, license and modifications for each shipped asset, preserving third-party notices. [Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
+## Inspecting a raised fountain-pen drop
+
+Add a side view and measured section through ink held above the writing paper. The first experiment feeds one bead until its contact line advances, pauses to relight it, and follows the height and footprint as water enters the sheet. Two touching drops, tilt-induced motion and comparisons between sized and absorbent paper follow. The same inspection tools will serve acrylic edge relief and oil impasto. [Physical model, controls and acceptance experiments](ink-drop-study.md)
 
 ## Ideas for later decisions
 

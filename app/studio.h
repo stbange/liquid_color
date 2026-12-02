@@ -29,7 +29,7 @@ typedef struct {
     LcSheet sheet;
     LcHistory history;
     LcCatalog *pack, *builtin, *local_pack;
-    unsigned pack_revision;
+    unsigned pack_revision, advance_ticks;
     char root[1024], user[1024], status[180], preset_name[LC_NAME], number[48];
     int group, param, advanced, drawer, menu, file_kind, preset_edit, number_for;
     bool more_supplies, drop_next, drop_stroke;

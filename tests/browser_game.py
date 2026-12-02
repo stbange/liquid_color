@@ -82,6 +82,11 @@ def desktop(browser):
     assert metric(page,2)>before
     page.screenshot(path=args.output/"writing.png")
     if args.public:
+        click(page,1002,93)
+        wait_metric(page,19,"==",2)
+        stroke(page,.55)
+        wait_metric(page,26,">",.01)
+        page.screenshot(path=args.output/"public-acrylic.png")
         assert not errors, errors
         context.close()
         return
@@ -188,17 +193,37 @@ def desktop(browser):
         downloaded.value.save_as(returned)
         subprocess.run([transfer,"verify-materials",returned],check=True)
     export_pngs(page, "wash-", 2048, lambda: menu(page), lambda x,y: click(page,x,y))
+    click(page,1002,93)
+    wait_metric(page,19,"==",2)
+    click(page,945,342)
+    stroke(page,.50)
+    wait_metric(page,26,">",.01)
+    if args.transfer:
+        source=args.output/"native-acrylic.lcw"
+        subprocess.run([transfer,"write-acrylic",source],check=True)
+        menu(page)
+        select_file(page,(940,314),source)
+        wait_metric(page,1,"==",9000)
+        assert metric(page,19)==2 and metric(page,12) and metric(page,29)==.68
+        stroke(page,.62)
+        menu(page)
+        with page.expect_download() as downloaded: click(page,1075,314)
+        returned=args.output/"returned-acrylic.lcw"
+        downloaded.value.save_as(returned)
+        subprocess.run([transfer,"verify-acrylic",returned],check=True)
+    export_pngs(page, "acrylic-",2048,lambda: menu(page),lambda x,y: click(page,x,y))
+    page.screenshot(path=args.output/"acrylic.png")
     assert not errors, errors
-    benchmark(page,"desktop")
+    benchmark(page,"desktop","acrylic")
     context.close()
 
-def benchmark(page, name):
-    page.goto(args.url+"?benchmark=watercolor",wait_until="domcontentloaded")
+def benchmark(page, name, medium):
+    page.goto(args.url+"?benchmark="+medium,wait_until="domcontentloaded")
     report=page.locator("#benchReport")
     report.wait_for(state="visible",timeout=300000)
     data=json.loads(report.inner_text())
-    assert data["watercolor"] and len(data["cases"])==2 and all(r["p95_ms"]>0 and r["simulation_ticks"]>0 and r["wasm_heap_bytes"]>0 for r in data["cases"])
-    (args.output/(name+"-frame-times.json")).write_text(json.dumps(data,indent=2))
+    assert data[medium] and len(data["cases"])==2 and all(r["p95_ms"]>0 and r["simulation_ticks"]>0 and r["wasm_heap_bytes"]>0 for r in data["cases"])
+    (args.output/(name+"-"+medium+"-frame-times.json")).write_text(json.dumps(data,indent=2))
 
 def touchscreen(browser):
     context=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,device_scale_factor=2)
@@ -248,7 +273,31 @@ def touchscreen(browser):
     page.screenshot(path=args.output/"touch-watercolor.png")
     if not args.public:
         export_pngs(page, "touch-wash-", 1024, lambda: tap(284,28), tap)
-        benchmark(page,"touch")
+        benchmark(page,"touch","watercolor")
+        page.goto(args.url,wait_until="domcontentloaded")
+        page.wait_for_function("() => document.getElementById('boot').hidden")
+    tap(350,28)
+    wait_metric(page,13,"==",1)
+    tap(197,93)
+    wait_metric(page,19,"==",2)
+    tap(350,28)
+    wait_metric(page,13,"==",0)
+    x,y,w,h=[metric(page,i) for i in [7,8,9,10]]
+    touch("touchStart",[(20,x+.32*w,y+.44*h)])
+    touch("touchMove",[(20,x+.53*w,y+.50*h)])
+    touch("touchEnd",[])
+    wait_metric(page,26,">",.01)
+    tap(284,28); tap(171,134)
+    wait_metric(page,14,"==",0)
+    page.wait_for_timeout(500)
+    page.reload()
+    page.wait_for_function("() => document.getElementById('boot').hidden")
+    wait_metric(page,19,"==",2)
+    wait_metric(page,26,">",.01)
+    page.screenshot(path=args.output/"touch-acrylic.png")
+    if not args.public:
+        export_pngs(page, "touch-acrylic-",1024,lambda: tap(284,28),tap)
+        benchmark(page,"touch","acrylic")
     context.close()
 
 with sync_playwright() as pw:

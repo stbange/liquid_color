@@ -102,7 +102,7 @@ static void roundtrip(LcSheet *s) {
     CHECK(lc_encode(&t, &b) && a.size == b.size && !memcmp(a.data, b.data, a.size));
     conserved(&t);
     /* LCW3 measures each section on disk; the tool record has three 36-byte pigment moments. */
-    size_t settings = 8 + little_u32(a.data + 4), flags = settings + 8 * (LC_PARAMS - LC_BRUSH_WIDTH);
+    size_t settings = 8 + little_u32(a.data + 4), flags = settings + 8 * (LC_SOLIDS - LC_BRUSH_WIDTH);
     size_t tools = flags + 8 + (s->settings.has_relief ? 64 : 0), layers = tools + 248;
     size_t cells = layers + 112 * s->layer_count;
     corrupt_record(&t, a, 4);

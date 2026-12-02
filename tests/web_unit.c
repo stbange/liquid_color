@@ -23,7 +23,7 @@ int lc_web_components(Studio *app, void (*run_frame)(void *)) {
     if (!lc_browser_edit(LC_TIP, "0.77") || lc_browser_edit(LC_TIP, "invalid") ||
         !lc_browser_edit(-1, "Web kit") || lc_browser_edit(-1, ""))
         return 0;
-    for (int k = -1; k <= 25; k++)
+    for (int k = -1; k <= 29; k++)
         lc_browser_metric(k);
     if (lc_browser_file(LC_PROJECT, "/missing"))
         return 0;

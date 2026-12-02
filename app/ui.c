@@ -114,7 +114,10 @@ static void header(Studio *a) {
             lc_action(a, "save");
         pos(n, 235, 16, 165, 27);
         font(a, a->small);
-        nk_label_colored(n, a->sheet.settings.brush ? "WATERCOLOR STUDIO" : "FOUNTAIN PEN STUDIO",
+        nk_label_colored(n,
+                         a->sheet.settings.medium == LC_ACRYLIC ? "ACRYLIC STUDIO"
+                         : a->sheet.settings.medium             ? "WATERCOLOR STUDIO"
+                                                                : "FOUNTAIN PEN STUDIO",
                          NK_TEXT_LEFT, rgb(186, 202, 177));
     }
     nk_layout_space_end(n);
@@ -138,10 +141,14 @@ static void sample(Studio *a) {
     struct nk_command_buffer *c = nk_window_get_canvas(n);
     nk_fill_rect(c, r, 4, rgb(239, 235, 220));
     const struct nk_color paints[] = {rgb(166, 65, 112), rgb(59, 73, 137), rgb(187, 151, 35)};
-    struct nk_color ink =
-        a->sheet.settings.brush ? paints[a->sheet.settings.ink] : ink_color((int)a->sheet.settings.ink);
+    struct nk_color ink = a->sheet.settings.medium ? paints[a->sheet.settings.ink]
+                                                   : ink_color((int)a->sheet.settings.ink);
+    if (a->sheet.settings.medium == LC_ACRYLIC) {
+        const struct nk_color body[] = {rgb(160, 63, 46), rgb(61, 94, 164), rgb(177, 134, 54)};
+        ink = body[a->sheet.settings.ink];
+    }
     float weight =
-        (float)a->sheet.settings.v[a->sheet.settings.brush ? LC_BRUSH_WIDTH : LC_TIP] * 1.8f + 1;
+        (float)a->sheet.settings.v[a->sheet.settings.medium ? LC_BRUSH_WIDTH : LC_TIP] * 1.8f + 1;
     float x = r.x + 13, y = r.y + 31, w = r.w - 27;
     for (int i = 0; i < 4; i++) {
         float f = i / 4.f;
@@ -153,23 +160,23 @@ static void sample(Studio *a) {
 static void choices(Studio *a, int g, const char *title) {
     section(a, title);
     int count = a->pack->count[g], visible = 0;
-    bool all_papers =
-        g == LC_PAPER && (a->more_supplies || lc_first_preset(a->pack, g, a->sheet.settings.brush) < 0);
+    bool all_papers = g == LC_PAPER &&
+                      (a->more_supplies || lc_first_preset(a->pack, g, a->sheet.settings.medium) < 0);
     for (int i = 0; i < count; i++) {
         const LcPreset *p = &a->pack->presets[g][i];
         visible +=
-            ((all_papers || p->paint == a->sheet.settings.brush) && (!p->extra || a->more_supplies));
+            ((all_papers || p->medium == a->sheet.settings.medium) && (!p->extra || a->more_supplies));
     }
     int cols = g == LC_INK && visible == 3 ? 3 : 2;
     nk_layout_row_dynamic(&a->nk, 32, cols);
     for (int i = 0; i < count; i++) {
         const LcPreset *p = &a->pack->presets[g][i];
-        if ((!all_papers && p->paint != a->sheet.settings.brush) || (p->extra && !a->more_supplies))
+        if ((!all_papers && p->medium != a->sheet.settings.medium) || (p->extra && !a->more_supplies))
             continue;
         bool active = !strcmp(p->id, a->sheet.settings.ids[g]);
         const char *label = p->label;
         if (g == LC_INK && cols == 3) {
-            if (p->paint && !strcmp(label, "Hansa yellow"))
+            if (p->medium && !strcmp(label, "Hansa yellow"))
                 label = "Yellow";
             else if (!strcmp(label, "Midnight blue"))
                 label = "Midnight";
@@ -188,7 +195,12 @@ static const char *source_note(Studio *a, int k) {
     if (strcmp(a->pack->id, "studio"))
         return "Defined by local pack";
     if (k >= LC_KR && k <= LC_SB)
-        return "Curtis Fig. 5, synthetic reference";
+        return s->medium == LC_ACRYLIC ? "Estimated acrylic pigment optics"
+                                       : "Curtis Fig. 5, synthetic reference";
+    if (k == LC_MFFT)
+        return "Estimated from 10 C application guidance";
+    if (k == LC_PAINT_VISC)
+        return "Heavy Body range at 100 rpm";
     if (k == LC_TIP)
         return !strcmp(s->ids[0], "stub") ? "Nominal 1.1 mm manufacturer size"
                                           : "Estimated nib geometry";
@@ -199,7 +211,15 @@ static const char *source_note(Studio *a, int k) {
 static bool relevant(const Studio *a, int k) {
     if (k < 0 || (int)lc_parameters[k].group != a->group)
         return false;
-    bool brush = a->sheet.settings.brush;
+    bool brush = a->sheet.settings.medium;
+    if (k >= LC_GROUND_R)
+        return true;
+    if (k >= LC_SOLIDS)
+        return a->sheet.settings.medium == LC_ACRYLIC;
+    if (a->sheet.settings.medium == LC_ACRYLIC &&
+        (k == LC_LIFTABLE || k == LC_GRANULATION || k == LC_VISCOSITY || k == LC_ACTIVITY ||
+         k == LC_CONCENTRATION))
+        return false;
     if (k >= LC_BRUSH_WIDTH && k <= LC_GRANULATION)
         return brush;
     if (k >= LC_KR)
@@ -215,7 +235,7 @@ static void inspector(Studio *a) {
     section(a, "PHYSICAL SETTINGS");
     nk_layout_row_dynamic(n, 32, 2);
     for (int i = 0; i < 4; i++)
-        if (button(a, a->sheet.settings.brush && i < 2 ? (i == 0 ? "Brush" : "Paint") : group_names[i],
+        if (button(a, a->sheet.settings.medium && i < 2 ? (i == 0 ? "Brush" : "Paint") : group_names[i],
                    a->group == i, false)) {
             a->group = i;
             a->param = -1;
@@ -325,23 +345,36 @@ static void tools_panel(Studio *a) {
     n->style.window.padding = nk_vec2(16, 12);
     panel(a, "tools", nk_rect(a->w - w, 60, w, (float)a->h - 90), paper(), 0);
     font(a, a->title);
-    bool brush = a->sheet.settings.brush;
-    nk_layout_row_begin(n, NK_DYNAMIC, 42, 2);
-    nk_layout_row_push(n, .55f);
-    nk_label(n, brush ? "Paint kit" : "Writing kit", NK_TEXT_LEFT);
+    bool brush = a->sheet.settings.medium;
+    LcMedium medium = a->sheet.settings.medium;
+    bool acrylic = medium == LC_ACRYLIC;
+    LcMedium first = acrylic ? LC_WATERCOLOR : LC_ACRYLIC;
+    LcMedium second = brush ? LC_PEN : LC_WATERCOLOR;
+    nk_layout_row_begin(n, NK_DYNAMIC, 42, 3);
+    nk_layout_row_push(n, .30f);
+    nk_label(n, acrylic ? "Acrylic" : brush ? "Wash" : "Ink", NK_TEXT_LEFT);
     font(a, a->body);
-    nk_layout_row_push(n, .43f);
-    bool available = lc_first_preset(a->pack, LC_NIB, !brush) >= 0;
-    if (available && button(a, brush ? "Fountain pen" : "Watercolor", false, false))
-        lc_action(a, "switch-kit");
+    const char *names[] = {"Fountain pen", "Watercolor", "Acrylic"};
+    const char *actions[] = {"pen", "watercolor", "acrylic"};
+    LcMedium alternatives[] = {first, second};
+    for (int k = 0; k < 2; k++) {
+        LcMedium target = alternatives[k];
+        nk_layout_row_push(n, k == 0 ? .29f : .38f);
+        if (lc_first_preset(a->pack, LC_NIB, target) >= 0) {
+            if (button(a, names[target], false, false))
+                lc_action(a, actions[target]);
+        } else
+            nk_spacing(n, 1);
+    }
     nk_layout_row_end(n);
     sample(a);
     choices(a, 0, brush ? "BRUSH" : "NIB");
-    choices(a, 1, brush ? "WATERCOLOR" : "INK");
-    choices(a, 2, "PAPER");
+    choices(a, 1, acrylic ? "ACRYLIC PAINT" : brush ? "WATERCOLOR" : "INK");
+    choices(a, 2, acrylic ? "GROUND" : "PAPER");
     if (brush) {
         char load[80];
-        snprintf(load, sizeof load, "BRUSH LOAD   %.1f / %.0f uL", a->sheet.tools.water,
+        snprintf(load, sizeof load, "BRUSH LOAD   %.1f / %.0f uL",
+                 acrylic ? lc_acrylic_volume(&a->sheet.film.brush) : a->sheet.tools.water,
                  a->sheet.settings.v[LC_BRUSH_CAP]);
         section(a, load);
         nk_layout_row_dynamic(n, 32, 2);
@@ -353,6 +386,18 @@ static void tools_panel(Studio *a) {
         nk_layout_row_dynamic(n, 30, 1);
         if (button(a, "Water drop", a->drop_next, false))
             lc_action(a, "drop");
+        if (acrylic) {
+            if (a->advance_ticks) {
+                if (button(a, "Stop advancing time", false, false))
+                    lc_action(a, "stop-time");
+            } else {
+                nk_layout_row_dynamic(n, 30, 2);
+                if (button(a, "Advance 1 min", false, false))
+                    lc_action(a, "minute");
+                if (button(a, "Advance 10 min", false, false))
+                    lc_action(a, "ten-minutes");
+            }
+        }
     } else {
         section(a, "PEN RESERVOIR");
         double volume = a->sheet.ledger.cartridge + a->sheet.ledger.feed;

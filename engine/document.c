@@ -358,10 +358,10 @@ static void read_tools(Reader *r, LcPaintTools *t) {
         t->pen_flake_spread > 45)
         r->bad = true;
 }
-bool lc_encode(const LcSheet *s, LcBytes *out) {
-    bool extended = s->settings.brush || s->settings.has_relief || s->wash ||
+static bool encode_wash(const LcSheet *s, LcBytes *out) {
+    bool extended = s->settings.medium || s->settings.has_relief || s->wash ||
                     s->tools.flake_supplied > 0 || s->tools.water > 0 || s->tools.mode != LC_LOAD_PAINT;
-    for (int k = LC_BRUSH_WIDTH; k < LC_PARAMS; k++)
+    for (int k = LC_BRUSH_WIDTH; k < LC_SOLIDS; k++)
         extended |= s->settings.v[k] != lc_parameters[k].initial;
     if (!extended)
         return encode_pen(s, out);
@@ -373,9 +373,9 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     u32w(&w, (uint32_t)pen.size);
     put(&w, pen.data, pen.size);
     lc_free_bytes(&pen);
-    for (int k = LC_BRUSH_WIDTH; k < LC_PARAMS; k++)
+    for (int k = LC_BRUSH_WIDTH; k < LC_SOLIDS; k++)
         dw(&w, s->settings.v[k]);
-    u32w(&w, s->settings.brush);
+    u32w(&w, s->settings.medium != LC_PEN);
     u32w(&w, s->settings.has_relief);
     if (s->settings.has_relief)
         put(&w, s->settings.relief, 64);
@@ -409,7 +409,7 @@ bool lc_encode(const LcSheet *s, LcBytes *out) {
     *out = (LcBytes){w.p, w.len};
     return true;
 }
-bool lc_decode(LcSheet *target, const void *data, size_t size) {
+static bool decode_wash(LcSheet *target, const void *data, size_t size) {
     if (!data || size < 4 || memcmp(data, "LCW3", 4))
         return decode_pen(target, data, size);
     if (size < 12 || size > 256u * 1024 * 1024)
@@ -423,11 +423,11 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
     if (base > r.len - r.pos || !decode_pen(&s, r.p + r.pos, base))
         return false;
     r.pos += base;
-    for (int k = LC_BRUSH_WIDTH; k < LC_PARAMS; k++)
+    for (int k = LC_BRUSH_WIDTH; k < LC_SOLIDS; k++)
         if (!lc_set(&s.settings, k, dr(&r)))
             r.bad = true;
     uint32_t brush = u32r(&r), tile = u32r(&r);
-    s.settings.brush = brush != 0;
+    s.settings.medium = brush ? LC_WATERCOLOR : LC_PEN;
     s.settings.has_relief = tile != 0;
     if (tile)
         get(&r, s.settings.relief, 64);
@@ -475,6 +475,147 @@ bool lc_decode(LcSheet *target, const void *data, size_t size) {
         if (!used[n])
             r.bad = true;
     free(used);
+    if (r.bad) {
+        lc_destroy(&s);
+        return false;
+    }
+    lc_destroy(target);
+    *target = s;
+    return true;
+}
+static void write_mix(Writer *w, const LcAcrylicMix *m) {
+    dw(w, m->water);
+    dw(w, m->polymer);
+    for (int k = 0; k < 3; k++) {
+        dw(w, m->pigment[k]);
+        dw(w, m->absorption[k]);
+        dw(w, m->scattering[k]);
+    }
+    dw(w, m->viscosity);
+    dw(w, m->drying);
+    dw(w, m->mfft);
+    dw(w, m->formation);
+    dw(w, m->gloss);
+}
+static LcAcrylicMix read_mix(Reader *r) {
+    LcAcrylicMix m = {0};
+    m.water = amount(r);
+    m.polymer = amount(r);
+    double total = 0;
+    for (int k = 0; k < 3; k++) {
+        m.pigment[k] = amount(r);
+        m.absorption[k] = amount(r);
+        m.scattering[k] = amount(r);
+        total += m.pigment[k];
+    }
+    for (int k = 0; k < 3; k++)
+        if (m.absorption[k] > 20.0001 * total + 1e-8 || m.scattering[k] > 20.0001 * total + 1e-8)
+            r->bad = true;
+    m.viscosity = amount(r);
+    m.drying = amount(r);
+    m.mfft = amount(r);
+    m.formation = amount(r);
+    m.gloss = amount(r);
+    if (m.viscosity > 150.001 * m.polymer + 1e-8 || m.drying > 2.00001 * m.polymer + 1e-8 ||
+        m.mfft > 25.001 * m.polymer + 1e-8 || m.formation > 60.001 * m.polymer + 1e-8 ||
+        m.gloss > 1.00001 * m.polymer + 1e-8)
+        r->bad = true;
+    return m;
+}
+bool lc_encode(const LcSheet *s, LcBytes *out) {
+    const LcFilm *f = &s->film;
+    bool extended = s->settings.medium == LC_ACRYLIC || f->count || f->polymer_in || f->brush.water;
+    for (int k = LC_SOLIDS; k < LC_PARAMS; k++)
+        extended |= s->settings.v[k] != lc_parameters[k].initial;
+    if (!extended)
+        return encode_wash(s, out);
+    LcBytes base = {0};
+    if (!encode_wash(s, &base))
+        return false;
+    Writer w = {0};
+    put(&w, "LCW4", 4);
+    u32w(&w, (uint32_t)base.size);
+    put(&w, base.data, base.size);
+    lc_free_bytes(&base);
+    u32w(&w, s->settings.medium);
+    for (int k = LC_SOLIDS; k < LC_PARAMS; k++)
+        dw(&w, s->settings.v[k]);
+    write_mix(&w, &f->brush);
+    dw(&w, f->polymer_in);
+    dw(&w, f->polymer_waste);
+    for (int k = 0; k < 3; k++) {
+        dw(&w, f->pigment_in[k]);
+        dw(&w, f->pigment_waste[k]);
+    }
+    u32w(&w, f->count);
+    for (uint32_t n = 0; n < f->count; n++) {
+        const LcAcrylicLayer *l = &f->layers[n];
+        u32w(&w, l->cell);
+        write_mix(&w, &l->mix);
+        dw(&w, l->surface_water);
+        dw(&w, l->ground_water);
+        dw(&w, l->skin);
+        dw(&w, l->core);
+        dw(&w, l->age);
+    }
+    u32w(&w, hash(w.p, w.len));
+    if (w.bad) {
+        free(w.p);
+        return false;
+    }
+    *out = (LcBytes){w.p, w.len};
+    return true;
+}
+bool lc_decode(LcSheet *target, const void *data, size_t size) {
+    if (!data || size < 4 || memcmp(data, "LCW4", 4))
+        return decode_wash(target, data, size);
+    if (size < 12 || size > 256u * 1024 * 1024)
+        return false;
+    Reader tail = {(const unsigned char *)data + size - 4, 4, 0, false};
+    if (u32r(&tail) != hash(data, size - 4))
+        return false;
+    Reader r = {data, size - 4, 4, false};
+    uint32_t base = u32r(&r);
+    LcSheet s = {0};
+    if (base > r.len - r.pos || !decode_wash(&s, r.p + r.pos, base))
+        return false;
+    r.pos += base;
+    uint32_t medium = u32r(&r);
+    if (medium >= LC_MEDIA || (s.settings.medium != LC_PEN) != (medium != LC_PEN))
+        r.bad = true;
+    s.settings.medium = (LcMedium)medium;
+    for (int k = LC_SOLIDS; k < LC_PARAMS; k++)
+        if (!lc_set(&s.settings, k, dr(&r)))
+            r.bad = true;
+    LcFilm *f = &s.film;
+    f->brush = read_mix(&r);
+    if (lc_acrylic_volume(&f->brush) > 300.001)
+        r.bad = true;
+    f->polymer_in = amount(&r);
+    f->polymer_waste = amount(&r);
+    for (int k = 0; k < 3; k++) {
+        f->pigment_in[k] = amount(&r);
+        f->pigment_waste[k] = amount(&r);
+    }
+    uint32_t count = u32r(&r);
+    if (count > 2000000 || (size_t)count * 172 != r.len - r.pos)
+        r.bad = true;
+    for (uint32_t n = 0; n < count && !r.bad; n++) {
+        if (!lc_acrylic_layer(&s, u32r(&r))) {
+            r.bad = true;
+            break;
+        }
+        LcAcrylicLayer *l = &f->layers[n];
+        l->mix = read_mix(&r);
+        l->surface_water = amount(&r);
+        l->ground_water = amount(&r);
+        l->skin = amount(&r);
+        l->core = amount(&r);
+        l->age = amount(&r);
+        if (l->surface_water > l->mix.water + 1e-9 || (l->older && l->ground_water) || l->skin > 1 ||
+            l->core > 1)
+            r.bad = true;
+    }
     if (r.bad) {
         lc_destroy(&s);
         return false;

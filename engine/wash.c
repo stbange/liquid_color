@@ -115,6 +115,10 @@ void lc_load_brush(LcSheet *s, LcBrushLoad load) {
         t->color[k] = (LcPigment){0};
     }
     t->mode = load;
+    t->water = 0;
+    lc_acrylic_load(s, load);
+    if (s->settings.medium == LC_ACRYLIC)
+        return;
     t->water = load == LC_RINSE ? 0 : s->settings.v[LC_BRUSH_CAP] * (load == LC_LOAD_LIFT ? .20 : 1.);
     s->ledger.introduced += t->water;
     if (load == LC_LOAD_PAINT) {
@@ -161,16 +165,6 @@ static void rewet(LcSheet *s, LcWashCell *c, double fraction) {
             break;
     }
 }
-static void touch_rect(LcRect *r, int x, int y) {
-    if (x < r->x0)
-        r->x0 = x;
-    if (x >= r->x1)
-        r->x1 = x + 1;
-    if (y < r->y0)
-        r->y0 = y;
-    if (y >= r->y1)
-        r->y1 = y + 1;
-}
 static double contact(double x, double y, double cs, double sn, double a, double b) {
     double u = (x * cs + y * sn) / a, v = (y * cs - x * sn) / b;
     return fmax(0., 1 - u * u - v * v);
@@ -178,7 +172,8 @@ static double contact(double x, double y, double cs, double sn, double a, double
 bool lc_water_drop(LcSheet *s, double x, double y, double volume) {
     double cell = s->width_mm / s->w;
     if (!isfinite(x) || !isfinite(y) || !isfinite(volume) || volume <= 0 || volume > 60 || x < 0 ||
-        y < 0 || x >= s->width_mm || y >= cell * s->h || !lc_enable_wash(s))
+        y < 0 || x >= s->width_mm || y >= cell * s->h ||
+        (s->settings.medium != LC_ACRYLIC && !lc_enable_wash(s)))
         return false;
     double radius = fmax(.76 * cell, cbrt(3 * volume / (2 * 3.141592653589793)));
     int x0 = (int)fmax(0, floor((x - radius) / cell)), x1 = (int)fmin(s->w, ceil((x + radius) / cell));
@@ -196,14 +191,17 @@ bool lc_water_drop(LcSheet *s, double x, double y, double volume) {
             if (dw <= 0)
                 continue;
             int n = j * s->w + i;
+            if (lc_acrylic_water(s, n, dw))
+                continue;
             LcCell *c = &s->cells[n];
             double water = c->surface + c->pore;
             c->activity = (float)((water * c->activity + dw) / (water + dw));
             c->fluidity = (float)((water * c->fluidity + 3.8 * dw) / (water + dw));
             c->surface += (float)dw;
-            rewet(s, &s->wash[n], -expm1(-dw / (cell * cell * .035)));
-            touch_rect(&s->active, i, j);
-            touch_rect(&s->dirty, i, j);
+            if (s->wash)
+                rewet(s, &s->wash[n], -expm1(-dw / (cell * cell * .035)));
+            lc_include(&s->active, i, j);
+            lc_include(&s->dirty, i, j);
         }
     s->max_fluidity = fmax(s->max_fluidity, 3.8);
     s->ledger.introduced += volume;
@@ -211,7 +209,8 @@ bool lc_water_drop(LcSheet *s, double x, double y, double volume) {
 }
 double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, double dt,
                      double speed) {
-    if (!lc_enable_wash(s))
+    bool acrylic = s->settings.medium == LC_ACRYLIC;
+    if (!acrylic && !lc_enable_wash(s))
         return 0;
     LcPaintTools *t = &s->tools;
     const double *v = s->settings.v;
@@ -228,10 +227,13 @@ double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, 
             total += contact((i + .5) * cell - x, (j + .5) * cell - y, cs, sn, a, b);
     if (total <= 0)
         return 0;
-    double original = t->water;
+    const LcAcrylicMix acrylic_load = s->film.brush;
+    double original = acrylic ? lc_acrylic_volume(&acrylic_load) : t->water;
     LcPigment load[3];
     memcpy(load, t->color, sizeof load);
     double rate = v[LC_RELEASE] * (.25 + .75 * unit(force) + fmax(0, speed) / 55.);
+    if (acrylic && acrylic_load.polymer > 0)
+        rate *= sqrt(20 * acrylic_load.polymer / acrylic_load.viscosity);
     double give = original * (-expm1(-rate * dt)) * (t->mode == LC_LOAD_LIFT ? .14 : 1.);
     double uptake = 1 - exp(-dt * (.6 + fmax(0, speed) / 15.) * (t->mode == LC_LOAD_LIFT ? 9 : 1));
     double space = fmax(0, v[LC_BRUSH_CAP] - original + give);
@@ -243,6 +245,12 @@ double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, 
             if (weight <= 0)
                 continue;
             int idx = j * s->w + i;
+            if (acrylic) {
+                double share = weight / total;
+                lc_acrylic_contact(s, idx, &acrylic_load, original > 0 ? give * share / original : 0,
+                                   space * share, uptake * weight);
+                continue;
+            }
             LcCell *c = &s->cells[idx];
             LcWashCell *wc = &s->wash[idx];
             double share = weight / total, dw = give * share, water = c->pore + c->surface;
@@ -266,10 +274,12 @@ double lc_brush_mark(LcSheet *s, double x, double y, double force, double tilt, 
                 }
             }
             if (dw || take) {
-                touch_rect(&s->active, i, j);
-                touch_rect(&s->dirty, i, j);
+                lc_include(&s->active, i, j);
+                lc_include(&s->dirty, i, j);
             }
         }
+    if (acrylic)
+        return give;
     if (original > 0)
         for (int k = 0; k < 3; k++) {
             add_pigment(&t->color[k], load[k], -give / original);
@@ -390,8 +400,8 @@ void lc_wash_totals(const LcSheet *s, LcBalance *b) {
 }
 /* Finite Kubelka-Munk layers. One reference coat is an estimated 2 ug/mm2.
    Compose from the surface down, retaining reflectance from both sides of the stack. */
-static void optical_layer(const LcPigment *p, double area, double front[3], double back[3],
-                          double through[3]) {
+void lc_optical_layer(const LcPigment *p, double area, double front[3], double back[3],
+                      double through[3]) {
     if (p->mass <= 0)
         return;
     for (int ch = 0; ch < 3; ch++) {
@@ -425,7 +435,7 @@ void lc_wash_color(const LcSheet *s, int i, double area, double rgb[3]) {
         if (c->open && head && s->layers[head - 1].pigment[k].mass)
             add_pigment(&mix, s->layers[head - 1].pigment[k], 1);
     }
-    optical_layer(&mix, area, front, back, through);
+    lc_optical_layer(&mix, area, front, back, through);
     if (c->open && head)
         head = s->layers[head - 1].older;
     for (; head; head = s->layers[head - 1].older) {
@@ -434,7 +444,7 @@ void lc_wash_color(const LcSheet *s, int i, double area, double rgb[3]) {
         for (int k = 0; k < 3; k++)
             if (l->pigment[k].mass)
                 add_pigment(&mix, l->pigment[k], 1);
-        optical_layer(&mix, area, front, back, through);
+        lc_optical_layer(&mix, area, front, back, through);
     }
     for (int k = 0; k < 3; k++)
         rgb[k] = front[k] + through[k] * through[k] * rgb[k] / fmax(1e-15, 1 - back[k] * rgb[k]);

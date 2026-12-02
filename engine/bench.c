@@ -44,6 +44,27 @@ bool lc_bench_watercolor(LcSheet *s, const LcCatalog *pack) {
         }
     return true;
 }
+bool lc_bench_acrylic(LcSheet *s, const LcCatalog *pack) {
+    const char *ids[] = {"filbert", "oxide-red", "gesso-board"};
+    for (int g = 0; g < 3; g++)
+        if (!lc_choose(pack, &s->settings, g, lc_find_preset(pack, g, ids[g])))
+            return false;
+    lc_load_brush(s, LC_LOAD_PAINT);
+    const LcAcrylicMix *load = &s->film.brush;
+    double cell = s->width_mm / s->w, portion = .1524 * cell * cell / lc_acrylic_volume(load);
+    for (int i = 0; i < s->w * s->h; i++)
+        if (s->cells[i].surface) {
+            if (!lc_acrylic_add(s, i, load, portion))
+                return false;
+            s->ledger.introduced += portion * load->water - s->cells[i].surface;
+            s->ledger.supplied[0] -= s->cells[i].mobile[0];
+            s->cells[i] = (LcCell){0};
+            s->film.polymer_in += portion * load->polymer;
+            s->film.pigment_in[0] += portion * load->pigment[0];
+        }
+    lc_restore_bounds(s);
+    return true;
+}
 void lc_bench_stroke(LcSheet *sheet, int frame) {
     double x = 70 + frame * .09;
     lc_line(sheet, x, 48, x + .09, 48, .5, 0, 1. / 60);

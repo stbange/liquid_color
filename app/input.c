@@ -37,6 +37,7 @@ static void start(Studio *a, float x, float y, double when) {
         return;
     if (!lc_encode(&a->sheet, &a->pending))
         return;
+    a->advance_ticks = 0;
     a->dragging = true;
     a->last_x = mm_x(a, x);
     a->last_y = mm_y(a, y);
@@ -162,6 +163,22 @@ static void touch(Studio *a, const SDL_TouchFingerEvent *f) {
     }
 }
 void lc_advance(Studio *a, double seconds) {
+    if (a->advance_ticks) {
+        Uint64 start = SDL_GetTicksNS();
+        do {
+            if (a->advance_ticks >= LC_HZ && a->sheet.film.count && lc_rect_empty(a->sheet.active)) {
+                lc_advance_seconds(&a->sheet, 1);
+                a->advance_ticks -= LC_HZ;
+            } else {
+                lc_step(&a->sheet);
+                a->advance_ticks--;
+            }
+        } while (a->advance_ticks && SDL_GetTicksNS() - start < 6000000);
+        a->modified = true;
+        if (!a->advance_ticks)
+            SDL_strlcpy(a->status, "Time advance complete", sizeof a->status);
+        return;
+    }
     if (a->sheet.paused || a->nav || seconds <= 0)
         return;
     a->accum += fmin(seconds, .25);
@@ -169,7 +186,7 @@ void lc_advance(Studio *a, double seconds) {
         if (a->dragging && !a->move_cap && !a->drop_stroke && a->idle_seconds >= 1. / LC_HZ)
             lc_mark(&a->sheet, a->last_x, a->last_y, pressure(a), a->tilt, 1. / LC_HZ, 0);
         a->idle_seconds += 1. / LC_HZ;
-        if (!lc_rect_empty(a->sheet.active))
+        if (a->sheet.film.count || !lc_rect_empty(a->sheet.active))
             a->modified = true;
         lc_step(&a->sheet);
         a->accum -= 1. / LC_HZ;

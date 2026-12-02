@@ -8,7 +8,7 @@
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #include <emscripten/heap.h>
-static bool measuring, wash_benchmark;
+static bool measuring, wash_benchmark, acrylic_benchmark;
 #endif
 
 static Studio studio;
@@ -95,6 +95,8 @@ EMSCRIPTEN_KEEPALIVE int lc_browser_benchmark(int scene, int frame_number) {
     if (frame_number == 0) {
         if (!lc_bench_seed(&studio.sheet, studio.output == 2048 ? 768 : 512, scene != 0))
             return 0;
+        if (acrylic_benchmark && !lc_bench_acrylic(&studio.sheet, studio.builtin))
+            return 0;
         if (wash_benchmark && !lc_bench_watercolor(&studio.sheet, studio.builtin))
             return 0;
         studio.accum = 0;
@@ -130,7 +132,7 @@ EMSCRIPTEN_KEEPALIVE double lc_browser_metric(int k) {
         return s->tick;
     case 2:
         return s->ledger.introduced - s->ledger.waste - s->ledger.cartridge - s->ledger.feed -
-               s->tools.water;
+               s->tools.water - s->film.brush.water;
     case 3:
         return a->history.nu;
     case 4:
@@ -164,9 +166,9 @@ EMSCRIPTEN_KEEPALIVE double lc_browser_metric(int k) {
     case 18:
         return (double)emscripten_get_heap_size();
     case 19:
-        return s->settings.brush;
+        return s->settings.medium;
     case 20:
-        return s->tools.water;
+        return s->settings.medium == LC_ACRYLIC ? lc_acrylic_volume(&s->film.brush) : s->tools.water;
     case 21: {
         double deposited = 0;
         for (int p = 0; p < 3; p++)
@@ -182,6 +184,14 @@ EMSCRIPTEN_KEEPALIVE double lc_browser_metric(int k) {
         return s->layer_count;
     case 25:
         return a->drop_next;
+    case 26:
+        return s->film.polymer_in - s->film.polymer_waste - s->film.brush.polymer;
+    case 27:
+        return s->film.count;
+    case 28:
+        return a->advance_ticks;
+    case 29:
+        return s->settings.v[LC_BINDER];
     default:
         return -1;
     }
@@ -259,6 +269,7 @@ int main(int argc, char **argv) {
 #ifdef __EMSCRIPTEN__
     (void)argc;
     (void)argv;
+    acrylic_benchmark = EM_ASM_INT({ return Module["acrylicBenchmark"] ? 1 : 0; });
     wash_benchmark = EM_ASM_INT({ return Module["washBenchmark"] ? 1 : 0; });
     w = EM_ASM_INT({ return window.innerWidth; });
     h = EM_ASM_INT({ return window.innerHeight; });

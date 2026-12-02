@@ -1,5 +1,6 @@
 "use strict";
 var Module = {
+  acrylicBenchmark: new URLSearchParams(location.search).get("benchmark") === "acrylic",
   washBenchmark: new URLSearchParams(location.search).get("benchmark") === "watercolor",
   benchmark: new URLSearchParams(location.search).has("benchmark"),
   canvas: document.getElementById("canvas"),

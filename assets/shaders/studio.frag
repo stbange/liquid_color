@@ -4,15 +4,20 @@ out vec4 pixel;
 uniform sampler2D image;
 uniform sampler2D grain;
 uniform sampler2D flakeMap;
+uniform sampler2D filmMap;
 uniform int mode;
 uniform vec4 page;
 uniform vec4 light;
 uniform vec4 object;
 uniform vec2 sheetMM;
 uniform float tooth;
+uniform vec4 groundColor;
 float capsule(vec2 p){
     vec2 axis=vec2(0.94,0.342);
     return length(p-axis*clamp(dot(p,axis),-10.0,10.0))-1.9;
+}
+float filmHeight(vec2 p){
+    return (exp(texture(filmMap,p).r*7.601402)-1.0)*0.001;
 }
 void main(){
     if(mode==0){pixel=texture(image,uv)*tint;return;}
@@ -29,11 +34,22 @@ void main(){
     if(onSheet){
         vec4 ink=texture(image,q);
         float textureLight=g*(0.012+0.05*tooth);
-        vec3 paperColor=vec3(0.977,0.963,0.920)+textureLight;
+        vec3 paperColor=groundColor.rgb+textureLight;
         result=paperColor*ink.rgb;
         if(mode!=2){
             result*=clamp(0.91+0.09*light.w+0.035*dot(q-0.5,-l),0.65,1.15);
             result+=vec3(0.14,0.16,0.18)*ink.a*(0.4+0.6*max(0.0,l.y));
+        }
+        vec4 film=texture(filmMap,q);
+        if(film.a>0.0){
+            vec2 texel=1.0/vec2(textureSize(filmMap,0));
+            vec2 dh=vec2(filmHeight(q+vec2(texel.x,0))-filmHeight(q-vec2(texel.x,0)),
+                         filmHeight(q+vec2(0,texel.y))-filmHeight(q-vec2(0,texel.y)));
+            vec3 normal=normalize(vec3(-dh/(2.0*texel*sheetMM),1));
+            vec3 lamp=mode==2 ? normalize(vec3(-0.5,-0.5,0.707107)) : vec3(l*cos(elev),sin(elev));
+            float relief=clamp(1.0+0.65*(dot(lamp,normal)-lamp.z),0.45,1.4);
+            float spec=pow(max(0.0,dot(normal,normalize(lamp+vec3(0,0,1)))),mix(8.,42.,film.g));
+            result=mix(result,result*relief+vec3(0.18)*film.g*spec*(mode==2?1.0:light.w),film.a);
         }
         vec4 flake=texture(flakeMap,q);
         if(flake.a>0.0){

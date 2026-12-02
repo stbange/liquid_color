@@ -150,7 +150,7 @@ static int paint_session(Studio *a) {
     a->pan_x = a->pan_y = 0;
     lc_layout(a, 1160, 900);
     draw(a);
-    REQUIRE(click(a, "Watercolor") && a->sheet.settings.brush);
+    REQUIRE(click(a, "Watercolor") && a->sheet.settings.medium);
     REQUIRE(click(a, "Mop") && click(a, "Cold press") && a->sheet.settings.has_relief);
     REQUIRE(click(a, "Clean water") && a->sheet.tools.mode == LC_LOAD_WATER);
     float x = a->paper.x + a->paper.w * .35f, y = a->paper.y + a->paper.h * .5f;
@@ -179,10 +179,10 @@ static int paint_session(Studio *a) {
     draw(a);
     REQUIRE(click(a, "Apply   1/coat"));
     REQUIRE(lc_action(a, "copy") && lc_action(a, "personal"));
-    REQUIRE(lc_action(a, "save") && lc_action(a, "reopen") && a->sheet.settings.brush);
+    REQUIRE(lc_action(a, "save") && lc_action(a, "reopen") && a->sheet.settings.medium);
     a->advanced = false;
     draw(a);
-    REQUIRE(click(a, "Fountain pen") && !a->sheet.settings.brush);
+    REQUIRE(click(a, "Fountain pen") && !a->sheet.settings.medium);
     REQUIRE(click(a, "More nibs & shimmer") && click(a, "Gold shimmer") &&
             a->sheet.tools.flake_feed > 0);
     REQUIRE(lc_edit(a, LC_FLAKE_LOAD, 7.25) && lc_action(a, "copy"));
@@ -191,6 +191,99 @@ static int paint_session(Studio *a) {
     lc_mark(&a->sheet, 18, 8, .8, 0, .5, 0);
     REQUIRE(a->sheet.wash);
     draw(a);
+    return 0;
+}
+static int acrylic_relief(Studio *a) {
+    LcSheet *s = &a->sheet;
+    lc_destroy(s);
+    REQUIRE(lc_init(s, 48, 32, 24));
+    lc_choose(a->pack, &s->settings, LC_NIB, lc_find_preset(a->pack, LC_NIB, "filbert"));
+    lc_choose(a->pack, &s->settings, LC_INK, lc_find_preset(a->pack, LC_INK, "oxide-red"));
+    lc_choose(a->pack, &s->settings, LC_PAPER, lc_find_preset(a->pack, LC_PAPER, "gesso-board"));
+    s->settings.v[LC_CAP_HEIGHT] = 0;
+    s->settings.v[LC_ELEVATION] = 16;
+    lc_load_brush(s, LC_LOAD_PAINT);
+    /* The raised rectangular drawdown has two opposite edges under the same lamp. */
+    for (int y = 10; y < 18; y++)
+        for (int x = 17; x <= 28; x++) {
+            LcAcrylicMix load = s->film.brush;
+            lc_acrylic_contact(s, y * s->w + x, &load, .3048 * .25 / lc_acrylic_volume(&load), 0, 0);
+        }
+    a->output = 480;
+    int red[2][2];
+    char path[1280];
+    double original = lc_balance(s).polymer;
+    for (int view = 0; view < 2; view++) {
+        s->settings.v[LC_LAMP] = view ? 180 : 0;
+        snprintf(path, sizeof path, "%sacrylic-ridge-%d.png", a->user, view);
+        REQUIRE(lc_render_png(a, path, true));
+        SDL_Surface *im = SDL_LoadPNG(path);
+        REQUIRE(im);
+        for (int edge = 0; edge < 2; edge++) {
+            int px = (int)((.05 + .9 * ((edge ? 28 : 17) + .5) / s->w) * im->w);
+            int py = (int)((.06 + .88 * 14.5 / s->h) * im->h);
+            Uint8 r, g, b, al;
+            REQUIRE(SDL_ReadSurfacePixel(im, px, py, &r, &g, &b, &al));
+            red[view][edge] = r;
+        }
+        SDL_DestroySurface(im);
+    }
+    printf("Acrylic ridge left/right red: %d/%d and %d/%d after lamp reversal.\n", red[0][0], red[0][1],
+           red[1][0], red[1][1]);
+    REQUIRE((red[0][0] - red[0][1]) * (red[1][0] - red[1][1]) < -100);
+    REQUIRE(s->tick == 0 && original == lc_balance(s).polymer);
+    return 0;
+}
+static int acrylic_session(Studio *a) {
+    lc_history_clear(&a->history);
+    lc_destroy(&a->sheet);
+    REQUIRE(lc_init(&a->sheet, 96, 64, 48));
+    a->touch_mode = a->menu = a->drawer = a->advanced = a->more_supplies = false;
+    a->pan_x = a->pan_y = 0;
+    a->zoom = 1;
+    lc_layout(a, 1160, 900);
+    draw(a);
+    REQUIRE(click(a, "Acrylic") && a->sheet.settings.medium == LC_ACRYLIC);
+    REQUIRE(click(a, "Gesso board") && click(a, "Filbert"));
+    a->sheet.paused = true;
+    float x = a->paper.x + a->paper.w * .3f, y = a->paper.y + a->paper.h * .40f;
+    SDL_Event stroke[] = {mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y),
+                          mouse(SDL_EVENT_MOUSE_MOTION, x + 55, y + 6),
+                          mouse(SDL_EVENT_MOUSE_BUTTON_UP, x + 55, y + 6)};
+    batch(a, stroke, 3);
+    REQUIRE(a->sheet.film.count && a->history.nu == 1);
+    REQUIRE(click(a, "Undo") && !a->sheet.film.count && click(a, "Redo") && a->sheet.film.count);
+    REQUIRE(click(a, "Advance 1 min"));
+    while (a->advance_ticks)
+        lc_advance(a, 1. / 60);
+    REQUIRE(a->sheet.tick == 60 * LC_HZ);
+    draw(a);
+    REQUIRE(click(a, "Advance 10 min") && lc_action(a, "stop-time") && !a->advance_ticks);
+    REQUIRE(lc_action(a, "save") && lc_action(a, "reopen"));
+    REQUIRE(a->sheet.tick == 60 * LC_HZ && a->sheet.paused && a->sheet.settings.medium == LC_ACRYLIC);
+    REQUIRE(click(a, "Blue") && click(a, "Flat brush") && click(a, "Load paint"));
+    batch(a, stroke, 3);
+    REQUIRE(click(a, "Damp lift"));
+    tap(a, x + 30, y + 3);
+    REQUIRE(a->sheet.film.brush.pigment[0] + a->sheet.film.brush.pigment[1] > 0);
+    REQUIRE(click(a, "Rinse") && lc_acrylic_volume(&a->sheet.film.brush) == 0);
+    REQUIRE(click(a, "Advanced settings  +") && click(a, "Paint"));
+    a->param = LC_BINDER;
+    draw(a);
+    REQUIRE(lc_edit(a, LC_BINDER, .67) && lc_action(a, "copy") && lc_action(a, "personal"));
+    REQUIRE(a->sheet.settings.v[LC_BINDER] == .67);
+    a->advanced = false;
+    char path[1280];
+    snprintf(path, sizeof path, "%sacrylic-lit.png", a->user);
+    REQUIRE(lc_render_png(a, path, true));
+    SDL_Surface *im = SDL_LoadPNG(path);
+    REQUIRE(im && im->w == a->output);
+    SDL_DestroySurface(im);
+    draw(a);
+    REQUIRE(!acrylic_relief(a));
+    draw(a);
+    REQUIRE(click(a, "Watercolor") && a->sheet.settings.medium == LC_WATERCOLOR);
+    REQUIRE(click(a, "Fountain pen") && a->sheet.settings.medium == LC_PEN);
     return 0;
 }
 static int game(Studio *a) {
@@ -273,6 +366,7 @@ static int game(Studio *a) {
     lc_free_bytes(&before);
     lc_free_bytes(&after);
     REQUIRE(!paint_session(a));
+    REQUIRE(!acrylic_session(a));
     REQUIRE(!shimmer_render(a));
     puts("Native writing session passed, including wet state, shadow placement, pinch rollback and "
          "PNGs.");
@@ -542,6 +636,7 @@ static int components(Studio *a) {
     a->builtin->count[LC_INK] = extra_index;
     lc_select(a, LC_INK, 0);
     REQUIRE(!paint_session(a));
+    REQUIRE(!acrylic_session(a));
     e.type = SDL_EVENT_QUIT;
     batch(a, &e, 1);
     REQUIRE(a->quit);
@@ -562,10 +657,12 @@ static int benchmark(Studio *a) {
         SDL_SetWindowSize(a->window, width, height);
         SDL_SyncWindow(a->window);
         lc_layout(a, width, height);
-        for (int scene = 0; scene < 4; scene++) {
+        for (int scene = 0; scene < 6; scene++) {
             bool stress = (scene % 2) != 0;
             REQUIRE(lc_bench_seed(&a->sheet, n, stress));
-            if (scene >= 2)
+            if (scene >= 4)
+                REQUIRE(lc_bench_acrylic(&a->sheet, a->builtin));
+            else if (scene >= 2)
                 REQUIRE(lc_bench_watercolor(&a->sheet, a->builtin));
             double ms[100];
             uint64_t t0 = a->sheet.tick;
@@ -582,9 +679,11 @@ static int benchmark(Studio *a) {
             printf("medium=%s scene=%s output=%d grid=%dx%d viewport=%dx%d ticks=%llu p50=%.3f ms "
                    "p95=%.3f ms "
                    "p99=%.3f ms\n",
-                   scene >= 2 ? "watercolor" : "ink", stress ? "whole-sheet" : "10-percent", a->output,
-                   n, a->sheet.h, width, height, (unsigned long long)(a->sheet.tick - t0), ms[49],
-                   ms[94], ms[98]);
+                   scene >= 4   ? "acrylic"
+                   : scene >= 2 ? "watercolor"
+                                : "ink",
+                   stress ? "whole-sheet" : "10-percent", a->output, n, a->sheet.h, width, height,
+                   (unsigned long long)(a->sheet.tick - t0), ms[49], ms[94], ms[98]);
         }
     }
     return 0;

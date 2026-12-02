@@ -14,7 +14,7 @@ static void message(Studio *a, const char *s) {
     SDL_strlcpy(a->status, s, sizeof a->status);
 }
 static void load_color(LcSheet *s) {
-    if (s->settings.brush)
+    if (s->settings.medium)
         lc_load_brush(s, LC_LOAD_PAINT);
     else
         lc_refill(s);
@@ -22,8 +22,8 @@ static void load_color(LcSheet *s) {
 static void defaults_from_pack(Studio *a) {
     LcSettings *s = &a->sheet.settings;
     lc_choose(a->pack, s, LC_NIB, 0);
-    lc_choose(a->pack, s, LC_INK, lc_first_preset(a->pack, LC_INK, s->brush));
-    int paper = lc_first_preset(a->pack, LC_PAPER, s->brush);
+    lc_choose(a->pack, s, LC_INK, lc_first_preset(a->pack, LC_INK, s->medium));
+    int paper = lc_first_preset(a->pack, LC_PAPER, s->medium);
     lc_choose(a->pack, s, LC_PAPER, paper >= 0 ? paper : 0);
     load_color(&a->sheet);
 }
@@ -122,7 +122,7 @@ void lc_layout(Studio *a, int w, int h) {
 }
 void lc_select(Studio *a, int g, int i) {
     if (lc_choose(a->pack, &a->sheet.settings, g, i)) {
-        if (g == LC_INK || (g == LC_NIB && a->sheet.settings.brush))
+        if (g == LC_INK || (g == LC_NIB && a->sheet.settings.medium))
             load_color(&a->sheet);
         a->modified = true;
         a->number_for = -1;
@@ -135,7 +135,8 @@ bool lc_edit(Studio *a, int k, double value) {
         return false;
     }
     if (k == LC_CONCENTRATION || (k >= LC_FLAKE_LOAD && k <= LC_FLAKE_SPREAD) ||
-        (a->sheet.settings.brush &&
+        (a->sheet.settings.medium == LC_ACRYLIC && k >= LC_SOLIDS && k <= LC_FINISH) ||
+        (a->sheet.settings.medium &&
          (k == LC_LIFTABLE || k == LC_GRANULATION || (k >= LC_KR && k <= LC_SB))))
         load_color(&a->sheet);
     a->modified = true;
@@ -171,6 +172,7 @@ bool lc_file_load(Studio *a, LcFile type, const char *path) {
                 a->pack_revision++;
                 lc_destroy(&a->sheet);
                 a->sheet = loaded;
+                a->advance_ticks = 0;
                 loaded = (LcSheet){0};
                 lc_history_clear(&a->history);
                 a->accum = 0;
@@ -246,9 +248,11 @@ bool lc_action(Studio *a, const char *action) {
             return false;
         a->modified = true;
         a->number_for = -1;
+        a->advance_ticks = 0;
         lc_update_view(a);
         message(a, action[0] == 'u' ? "Stroke undone" : "Stroke restored");
     } else if (!strcmp(action, "pause")) {
+        a->advance_ticks = 0;
         s->paused = !s->paused;
         a->accum = 0;
         message(a, s->paused ? "Drying paused" : "Drying resumed");
@@ -257,22 +261,34 @@ bool lc_action(Studio *a, const char *action) {
             lc_step(s);
         a->modified = true;
         message(a, "Advanced one second");
+    } else if (!strcmp(action, "minute") || !strcmp(action, "ten-minutes") ||
+               !strcmp(action, "stop-time")) {
+        a->advance_ticks =
+            !strcmp(action, "stop-time") ? 0 : LC_HZ * (!strcmp(action, "minute") ? 60 : 600);
+        message(a, a->advance_ticks ? "Advancing the painting clock" : "Time advance stopped");
     } else if (!strcmp(action, "drop")) {
         a->drop_next = !a->drop_next;
         a->move_cap = false;
         a->drawer = false;
         message(a, a->drop_next ? "Tap the sheet to add a water drop" : "Ready to paint");
-    } else if (!strcmp(action, "switch-kit")) {
+    } else if (!strcmp(action, "switch-kit") || !strcmp(action, "acrylic") ||
+               !strcmp(action, "watercolor") || !strcmp(action, "pen")) {
+        LcMedium next = !strcmp(action, "acrylic")                      ? LC_ACRYLIC
+                        : !strcmp(action, "watercolor")                 ? LC_WATERCOLOR
+                        : !strcmp(action, "pen") || v->medium != LC_PEN ? LC_PEN
+                                                                        : LC_WATERCOLOR;
         a->drop_next = false;
-        int tool = lc_first_preset(a->pack, LC_NIB, !v->brush);
+        int tool = lc_first_preset(a->pack, LC_NIB, next);
         if (tool < 0)
             return false;
-        int color = lc_first_preset(a->pack, LC_INK, !v->brush);
+        int color = lc_first_preset(a->pack, LC_INK, next);
         lc_choose(a->pack, v, LC_NIB, tool);
         lc_select(a, LC_INK, color);
         a->more_supplies = false;
         a->param = -1;
-        message(a, v->brush ? "Brush loaded with watercolor" : "Fountain pen ready");
+        message(a, next == LC_ACRYLIC ? "Brush loaded with acrylic"
+                   : v->medium        ? "Brush loaded with watercolor"
+                                      : "Fountain pen ready");
     } else if (!strcmp(action, "paint") || !strcmp(action, "water") || !strcmp(action, "lift") ||
                !strcmp(action, "rinse")) {
         LcBrushLoad mode = !strcmp(action, "paint")   ? LC_LOAD_PAINT

@@ -45,11 +45,11 @@ static bool text_field(lua_State *l, const char *field, char *dst, bool identifi
     lua_pop(l, 1);
     return ok;
 }
-int lc_first_preset(const LcCatalog *p, int group, bool paint) {
+int lc_first_preset(const LcCatalog *p, int group, LcMedium medium) {
     if (group < LC_NIB || group > LC_PAPER)
         return -1;
     for (int i = 0; i < p->count[group]; i++)
-        if (p->presets[group][i].paint == paint)
+        if (p->presets[group][i].medium == medium)
             return i;
     return -1;
 }
@@ -79,7 +79,15 @@ static bool entries(lua_State *l, LcCatalog *p, int g, const char *field, char e
         lua_getfield(l, -1, "paint");
         if (!lua_isnil(l, -1) && !lua_isboolean(l, -1))
             return false;
-        e->paint = lua_toboolean(l, -1);
+        e->medium = lua_toboolean(l, -1) ? LC_WATERCOLOR : LC_PEN;
+        lua_pop(l, 1);
+        lua_getfield(l, -1, "medium");
+        if (!lua_isnil(l, -1)) {
+            const char *kind = lua_tostring(l, -1);
+            if (!kind || strcmp(kind, "acrylic"))
+                return false;
+            e->medium = LC_ACRYLIC;
+        }
         lua_pop(l, 1);
         lua_getfield(l, -1, "extra");
         if (!lua_isnil(l, -1) && !lua_isboolean(l, -1))
@@ -163,9 +171,8 @@ bool lc_catalog_load(LcCatalog **slot, const char *script, size_t size, char err
     if (!version || !entries(l, p, 0, "nibs", err) || !entries(l, p, 1, "inks", err) ||
         !entries(l, p, 2, "papers", err))
         goto fail;
-    for (int family = 0; family < 2; family++) {
-        if (lc_first_preset(p, LC_NIB, family >= 1) >= 0 &&
-            lc_first_preset(p, LC_INK, family >= 1) < 0) {
+    for (LcMedium family = LC_PEN; family < LC_MEDIA; family++) {
+        if (lc_first_preset(p, LC_NIB, family) >= 0 && lc_first_preset(p, LC_INK, family) < 0) {
             snprintf(err, 160, "Each tool family needs a compatible ink or watercolor.");
             goto fail;
         }
@@ -197,7 +204,7 @@ bool lc_choose(const LcCatalog *p, LcSettings *s, int g, int index) {
         memcpy(s->relief, e->tile, 64);
     }
     if (g == LC_NIB)
-        s->brush = e->paint;
+        s->medium = e->medium;
     if (g == LC_INK)
         s->ink = e->ink;
     return true;
@@ -265,7 +272,7 @@ bool lc_preset_read(const LcCatalog *p, LcSettings *dst, const void *data, size_
     }
     bool seen[LC_PARAMS] = {false};
     for (int i = 0; i < LC_PARAMS; i++) {
-        if ((i == LC_DWELL || i == LC_ACTIVITY || i == LC_BRUSH_WIDTH) && !*pos) {
+        if ((i == LC_DWELL || i == LC_ACTIVITY || i == LC_BRUSH_WIDTH || i == LC_SOLIDS) && !*pos) {
             for (int j = 0; j < i; j++)
                 if (!seen[j])
                     return false;

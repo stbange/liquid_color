@@ -16,6 +16,37 @@ int main(int argc, char **argv) {
             lc_step(&s);
         s.paused = true;
         ok = lc_encode(&s, &b) && lc_save_file(argv[2], b.data, b.size);
+    } else if (!strcmp(argv[1], "write-acrylic") && lc_init(&s, 96, 64, 48)) {
+        s.seed = 48171;
+        s.settings.medium = LC_ACRYLIC;
+        s.settings.v[LC_BINDER] = .68;
+        strcpy(s.settings.ids[0], "filbert");
+        strcpy(s.settings.ids[1], "oxide-red");
+        strcpy(s.settings.ids[2], "gesso-board");
+        s.settings.v[LC_KG] = 1.45;
+        s.settings.v[LC_KB] = 1.8;
+        s.settings.v[LC_SR] = .55;
+        s.settings.v[LC_HUMIDITY] = 30;
+        s.settings.v[LC_TEMP] = 21;
+        lc_load_brush(&s, LC_LOAD_PAINT);
+        LcAcrylicMix load = s.film.brush;
+        lc_acrylic_contact(&s, 3 * s.w + 4, &load, .1524 * .25 / lc_acrylic_volume(&load), 0, 0);
+        lc_line(&s, 5, 7, 18, 8, .6, 0, .7);
+        lc_advance_seconds(&s, 300);
+        s.paused = true;
+        ok = lc_encode(&s, &b) && lc_save_file(argv[2], b.data, b.size);
+    } else if (!strcmp(argv[1], "verify-acrylic") && lc_read_file(argv[2], 256u * 1024 * 1024, &b) &&
+               lc_decode(&s, b.data, b.size) && s.film.count > 0) {
+        double right = 0;
+        for (uint32_t n = 0; n < s.film.count; n++)
+            if (s.film.layers[n].cell % s.w > (unsigned)s.w / 2)
+                right += s.film.layers[n].mix.polymer;
+        LcBalance totals = lc_balance(&s);
+        ok = s.settings.medium == LC_ACRYLIC && s.settings.v[LC_BINDER] == .68 && s.seed == 48171 &&
+             s.paused && s.tick == 300 * LC_HZ && right > .01 && s.film.layers[0].skin > 0 &&
+             s.film.layers[0].skin < 1 && fabs(totals.polymer - s.film.polymer_in) < 1e-5 &&
+             fabs(totals.water - s.ledger.introduced) < 1e-4 &&
+             fabs(totals.acrylic_pigment[0] - s.film.pigment_in[0]) < 1e-4;
     } else if (!strcmp(argv[1], "write-materials") && lc_init(&s, 192, 128, 60)) {
         s.seed = 41863;
         strcpy(s.settings.ids[1], "gold-flake");
@@ -24,7 +55,7 @@ int main(int argc, char **argv) {
         s.settings.v[LC_FLAKE_TILT] = 25;
         lc_refill(&s);
         lc_line(&s, 5, 7, 18, 8, .7, 0, .7);
-        s.settings.brush = true;
+        s.settings.medium = true;
         strcpy(s.settings.ids[0], "round-brush");
         strcpy(s.settings.ids[1], "ultramarine");
         s.settings.ink = 1;
@@ -53,14 +84,14 @@ int main(int argc, char **argv) {
                     right += s.layers[n - 1].pigment[1].mass;
             }
         LcBalance balance = lc_balance(&s);
-        ok = s.seed == 41863 && s.paused && s.tick == 32 && s.settings.brush && right > .01 &&
+        ok = s.seed == 41863 && s.paused && s.tick == 32 && s.settings.medium && right > .01 &&
              s.layer_count && s.tools.color[1].mass > 0 && s.tools.flake_retained > 0 &&
              fabs(balance.flakes - s.tools.flake_supplied) < .001 * s.tools.flake_supplied &&
              fabs(balance.pigment[1] - s.tools.supplied[1]) < .001 * s.tools.supplied[1];
     } else if (!strcmp(argv[1], "verify-wash") && lc_read_file(argv[2], 192u * 1024 * 1024, &b) &&
                lc_decode(&s, b.data, b.size)) {
         LcBalance balance = lc_balance(&s);
-        ok = s.settings.brush && s.layer_count && s.tools.water > 0 && s.tools.supplied[1] > 0 &&
+        ok = s.settings.medium && s.layer_count && s.tools.water > 0 && s.tools.supplied[1] > 0 &&
              fabs(balance.pigment[1] - s.tools.supplied[1]) < .001 * s.tools.supplied[1] &&
              !memcmp(b.data, "LCW3", 4);
     } else if (!strcmp(argv[1], "verify") && lc_read_file(argv[2], 192u * 1024 * 1024, &b) &&

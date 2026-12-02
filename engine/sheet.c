@@ -57,7 +57,17 @@ const LcParameter lc_parameters[LC_PARAMS] = {
     {"scatterR", "Red scattering S", "1/coat", MEAS, LC_INK, 0, 20, 0},
     {"scatterG", "Green scattering S", "1/coat", MEAS, LC_INK, 0, 20, 0},
     {"scatterB", "Blue scattering S", "1/coat", MEAS, LC_INK, 0, 20, 0},
-    {"dropVolume", "Water drop", "uL", EST, LC_NIB, .25, 60, 8}};
+    {"dropVolume", "Water drop", "uL", EST, LC_NIB, .25, 60, 8},
+    {"solids", "Wet paint solids", "vol/vol", EST, LC_INK, .25, .80, .50},
+    {"binder", "Binder in dry solids", "vol/vol", EST, LC_INK, .35, .95, .76},
+    {"paintViscosity", "Apparent viscosity", "Pa.s", MEAS, LC_INK, 1, 150, 20},
+    {"dryScale", "Vapour transfer factor", "ratio", FIT, LC_INK, .015, 1, .32},
+    {"filmTemperature", "Film formation threshold", "C", EST, LC_INK, 0, 25, 10},
+    {"formationTime", "Coalescence time", "min", FIT, LC_INK, .2, 60, 11},
+    {"finish", "Dry surface gloss", "ratio", EST, LC_INK, 0, 1, .34},
+    {"groundR", "Ground red", "sRGB", EST, LC_PAPER, .8, 1, .977},
+    {"groundG", "Ground green", "sRGB", EST, LC_PAPER, .8, 1, .963},
+    {"groundB", "Ground blue", "sRGB", EST, LC_PAPER, .8, 1, .920}};
 static const double pi = 3.14159265358979323846;
 static double clamp(double x, double lo, double hi) {
     return fmax(lo, fmin(hi, x));
@@ -68,7 +78,7 @@ static LcRect empty_rect(void) {
 bool lc_rect_empty(LcRect r) {
     return r.x1 <= r.x0 || r.y1 <= r.y0;
 }
-static void include(LcRect *r, int x, int y) {
+void lc_include(LcRect *r, int x, int y) {
     if (x < r->x0)
         r->x0 = x;
     if (x >= r->x1)
@@ -109,7 +119,7 @@ bool lc_valid_settings(const LcSettings *s) {
     for (int i = 0; i < LC_PARAMS; i++)
         if (!lc_set(&copy, i, s->v[i]))
             return false;
-    return s->ink < LC_COLORS;
+    return s->ink < LC_COLORS && s->medium >= LC_PEN && s->medium < LC_MEDIA;
 }
 bool lc_init(LcSheet *s, int w, int h, double width_mm) {
     if (w < 4 || h < 4 || w > LC_MAX_DIM || h > LC_MAX_DIM || !isfinite(width_mm) || width_mm < 10 ||
@@ -139,6 +149,8 @@ void lc_destroy(LcSheet *s) {
     free(s->wash);
     free(s->wash_flux);
     free(s->layers);
+    free(s->film.top);
+    free(s->film.layers);
     *s = (LcSheet){0};
 }
 void lc_refill(LcSheet *s) {
@@ -181,7 +193,7 @@ static void replenish(LcSheet *s, double dt) {
     l->cartridge -= amount;
     l->feed += amount;
 }
-static double air_flux(const LcSettings *s) {
+double lc_air_flux(const LcSettings *s) {
     double t = s->v[LC_TEMP], kelvin = t + 273.15;
     double vapor_pa = 610.94 * exp(17.625 * t / (t + 243.04));
     double density = vapor_pa / (461.5 * kelvin);
@@ -190,7 +202,7 @@ static double air_flux(const LcSettings *s) {
     return diffusion / .0012 * density;
 }
 double lc_evaporation(const LcSettings *s) {
-    return air_flux(s) * fmax(0, s->v[LC_ACTIVITY] - s->v[LC_HUMIDITY] / 100.);
+    return lc_air_flux(s) * fmax(0, s->v[LC_ACTIVITY] - s->v[LC_HUMIDITY] / 100.);
 }
 static double weight(double dx, double dy, double cs, double sn, double a, double b) {
     double along = (cs * dx + sn * dy) / a, across = (-sn * dx + cs * dy) / b;
@@ -201,7 +213,7 @@ double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double
         !isfinite(speed) || dt <= 0 || x < 0 || y < 0 || x >= s->width_mm ||
         y >= s->width_mm * s->h / s->w)
         return 0;
-    if (s->settings.brush)
+    if (s->settings.medium)
         return lc_brush_mark(s, x, y, force, tilt, dt, speed);
     const double *v = s->settings.v;
     double cell = s->width_mm / s->w;
@@ -264,8 +276,8 @@ double lc_mark(LcSheet *s, double x, double y, double force, double tilt, double
                 if (q != k && (!n || q != other[0]))
                     other[n++] = q;
             c->order = k | (other[0] << 2) | (other[1] << 4);
-            include(&s->active, i, j);
-            include(&s->dirty, i, j);
+            lc_include(&s->active, i, j);
+            lc_include(&s->dirty, i, j);
         }
     return amount;
 }
@@ -274,8 +286,8 @@ void lc_line(LcSheet *s, double x0, double y0, double x1, double y1, double forc
     double distance = hypot(x1 - x0, y1 - y0);
     if (!isfinite(distance) || !isfinite(dt) || dt <= 0)
         return;
-    double tip = s->settings.v[s->settings.brush ? LC_BRUSH_WIDTH : LC_TIP];
-    double spacing = s->settings.brush
+    double tip = s->settings.v[s->settings.medium ? LC_BRUSH_WIDTH : LC_TIP];
+    double spacing = s->settings.medium
                          ? fmax(s->width_mm / s->w * .55, tip * .16)
                          : fmax(.025, fmin(s->width_mm / s->w * .55, s->settings.v[LC_TIP] * .35));
     int n = (int)clamp(ceil(distance / spacing), 1, 16384);
@@ -330,7 +342,7 @@ static void transport_step(LcSheet *s, double dt) {
     double gravity = .035 * dt * LC_HZ * sin(v[LC_SLOPE] * pi / 180.);
     /* An intermittent film has less connected free surface across a cell face. */
     double film = area * (.0005 + .0015 * v[LC_TOOTH]);
-    double atmospheric = air_flux(&s->settings) * area * dt, rh = v[LC_HUMIDITY] / 100.;
+    double atmospheric = lc_air_flux(&s->settings) * area * dt, rh = v[LC_HUMIDITY] / 100.;
     LcRect r = s->active;
     if (r.x0 > 0)
         r.x0--;
@@ -395,14 +407,16 @@ static void transport_step(LcSheet *s, double dt) {
                 lc_wash_step(s, i, fmax(0, f->water), area, dt);
             *f = (LcFlux){0};
             if (c->surface > 0 || c->pore > 0)
-                include(&s->active, x, y);
-            include(&s->dirty, x, y);
+                lc_include(&s->active, x, y);
+            lc_include(&s->dirty, x, y);
         }
 }
 void lc_step(LcSheet *s) {
     double dt = 1. / LC_HZ;
     s->tick++;
     replenish(s, dt);
+    if (s->film.count)
+        lc_acrylic_step(s, dt);
     if (s->wash)
         lc_refresh_paper(s);
     if (lc_rect_empty(s->active))
@@ -414,6 +428,18 @@ void lc_step(LcSheet *s) {
     for (int i = 0; i < substeps; i++)
         transport_step(s, dt / substeps);
 }
+void lc_advance_seconds(LcSheet *s, unsigned seconds) {
+    for (unsigned i = 0; i < seconds; i++) {
+        if (s->film.count && lc_rect_empty(s->active)) {
+            lc_acrylic_step(s, 1.);
+            replenish(s, 1.);
+            s->tick += LC_HZ;
+        } else {
+            for (int tick = 0; tick < LC_HZ; tick++)
+                lc_step(s);
+        }
+    }
+}
 void lc_restore_bounds(LcSheet *s) {
     s->active = empty_rect();
     lc_full_dirty(s);
@@ -421,7 +447,7 @@ void lc_restore_bounds(LcSheet *s) {
         for (int x = 0; x < s->w; x++) {
             LcCell *c = &s->cells[y * s->w + x];
             if (c->surface > 0 || c->pore > 0)
-                include(&s->active, x, y);
+                lc_include(&s->active, x, y);
         }
 }
 LcBalance lc_balance(const LcSheet *s) {
@@ -439,6 +465,7 @@ LcBalance lc_balance(const LcSheet *s) {
         b.color[k] += l->discarded[k];
     b.color[l->pen_ink] += (l->cartridge + l->feed) * l->pen_concentration;
     lc_wash_totals(s, &b);
+    lc_acrylic_totals(s, &b);
     return b;
 }
 double lc_smudge_mass(const LcSheet *s) {
@@ -453,8 +480,9 @@ void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
     const LcWashCell *wash = s->wash ? &s->wash[y * s->w + x] : NULL;
     bool painted =
         wash && (wash->top || wash->mobile[0].mass || wash->mobile[1].mass || wash->mobile[2].mass);
-    if (!painted && !c->surface && !c->pore && !c->bound[0] && !c->bound[1] && !c->bound[2] &&
-        !c->mobile[0] && !c->mobile[1] && !c->mobile[2]) {
+    bool acrylic = s->film.top && s->film.top[y * s->w + x];
+    if (!painted && !acrylic && !c->surface && !c->pore && !c->bound[0] && !c->bound[1] &&
+        !c->bound[2] && !c->mobile[0] && !c->mobile[1] && !c->mobile[2]) {
         rgba[0] = rgba[1] = rgba[2] = 255;
         rgba[3] = 0;
         return;
@@ -480,13 +508,16 @@ void lc_ink_pixel(const LcSheet *s, int x, int y, unsigned char rgba[4]) {
     double rgb[3];
     for (int j = 0; j < 3; j++)
         rgb[j] = fmin(1., exp(-density[j]) + carbon * exp(-2 * above[j]));
-    if (painted) {
-        const double paper[3] = {.977, .963, .920};
+    if (painted || acrylic) {
+        const double *paper = &s->settings.v[LC_GROUND_R];
         for (int j = 0; j < 3; j++) {
             double signal = rgb[j] * paper[j];
             rgb[j] = signal <= .04045 ? signal / 12.92 : pow((signal + .055) / 1.055, 2.4);
         }
-        lc_wash_color(s, y * s->w + x, 1 / invarea, rgb);
+        if (painted)
+            lc_wash_color(s, y * s->w + x, 1 / invarea, rgb);
+        if (acrylic)
+            lc_acrylic_color(s, y * s->w + x, 1 / invarea, rgb);
         for (int j = 0; j < 3; j++)
             rgb[j] =
                 (rgb[j] <= .0031308 ? 12.92 * rgb[j] : 1.055 * pow(rgb[j], 1. / 2.4) - .055) / paper[j];

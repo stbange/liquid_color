@@ -46,3 +46,5 @@ At 20 °C the saturation vapour pressure of pure water is about 2.34 kPa. For a 
 5. Promote a preset to calibrated status only for its documented conditions. Advanced controls retain the physical units and valid domain. Editing a reference preset creates a user variant with its provenance.
 
 The watercolor release records published brush dimensions, coefficient provenance, held-out commercial color differences, and the behavior of water drops and flake deposits under controlled tests. [Watercolor and shimmer results](watercolor-bench.md)
+
+The acrylic release fits one 6 mil Heavy Body drawdown on gesso at 21 °C and 30% RH. It records both a doubled-thickness prediction and the brush pickup protocol so a future matched experiment can test them. The raised-drop proposal collects separate sources for contact-line motion and absorption into paper. [Acrylic measurements](acrylic-bench.md) · [Ink-drop measurement plan](ink-drop-study.md)

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 enum { LC_COLORS = 3, LC_HZ = 30, LC_NAME = 48, LC_MAX_DIM = 2048 };
+typedef enum { LC_PEN, LC_WATERCOLOR, LC_ACRYLIC, LC_MEDIA } LcMedium;
 typedef enum { LC_NIB, LC_INK, LC_PAPER, LC_ROOM, LC_GROUPS } LcGroup;
 typedef enum {
     LC_TIP,
@@ -58,6 +59,16 @@ typedef enum {
     LC_SG,
     LC_SB,
     LC_DROP_VOLUME,
+    LC_SOLIDS,
+    LC_BINDER,
+    LC_PAINT_VISC,
+    LC_DRY_SCALE,
+    LC_MFFT,
+    LC_FORM_MIN,
+    LC_FINISH,
+    LC_GROUND_R,
+    LC_GROUND_G,
+    LC_GROUND_B,
     LC_PARAMS
 } LcParam;
 typedef struct {
@@ -69,7 +80,8 @@ extern const LcParameter lc_parameters[LC_PARAMS];
 typedef struct {
     double v[LC_PARAMS];
     uint32_t ink;
-    bool brush, has_relief;
+    LcMedium medium;
+    bool has_relief;
     unsigned char relief[64];
     char ids[3][LC_NAME], pack[LC_NAME], name[LC_NAME];
 } LcSettings;
@@ -122,6 +134,23 @@ typedef struct {
     double pen_flake_size, pen_flake_rate, pen_flake_tilt, pen_flake_spread;
     LcBrushLoad mode;
 } LcPaintTools;
+/* Volumes in microlitres, pigment and optical moments in micrograms.
+   Formulation moments travel with their dry polymer volume. */
+typedef struct {
+    double water, polymer, pigment[3], absorption[3], scattering[3];
+    double viscosity, drying, mfft, formation, gloss;
+} LcAcrylicMix;
+typedef struct {
+    LcAcrylicMix mix;
+    double surface_water, ground_water, skin, core, age;
+    uint32_t cell, older;
+} LcAcrylicLayer;
+typedef struct {
+    uint32_t *top, count, capacity;
+    LcAcrylicLayer *layers;
+    LcAcrylicMix brush;
+    double polymer_in, polymer_waste, pigment_in[3], pigment_waste[3];
+} LcFilm;
 typedef struct {
     int w, h;
     double width_mm, max_fluidity;
@@ -132,6 +161,7 @@ typedef struct {
     LcCell *cells;
     LcFlux *flux;
     LcPaintTools tools;
+    LcFilm film;
     uint64_t paper_revision;
     uint32_t paper_seed;
     bool paper_has_tile;
@@ -144,7 +174,7 @@ typedef struct {
     bool paused;
 } LcSheet;
 typedef struct {
-    double water, color[LC_COLORS], surface, pore, pigment[3], flakes;
+    double water, color[LC_COLORS], surface, pore, pigment[3], flakes, polymer, acrylic_pigment[3];
 } LcBalance;
 typedef struct {
     unsigned char *data;
@@ -165,6 +195,7 @@ bool lc_bench_seed(LcSheet *sheet, int grid, bool full);
 void lc_bench_stroke(LcSheet *sheet, int frame);
 void lc_refill(LcSheet *s);
 void lc_restore_bounds(LcSheet *s);
+void lc_include(LcRect *r, int x, int y);
 void lc_full_dirty(LcSheet *s);
 bool lc_rect_empty(LcRect r);
 double lc_evaporation(const LcSettings *s);
@@ -173,6 +204,22 @@ double lc_mark(LcSheet *s, double x_mm, double y_mm, double force, double tilt_d
 void lc_line(LcSheet *s, double x0, double y0, double x1, double y1, double force, double tilt_deg,
              double seconds);
 void lc_step(LcSheet *s);
+void lc_advance_seconds(LcSheet *s, unsigned seconds);
+double lc_air_flux(const LcSettings *s);
+void lc_acrylic_step(LcSheet *s, double dt);
+void lc_acrylic_load(LcSheet *s, LcBrushLoad mode);
+double lc_acrylic_volume(const LcAcrylicMix *mix);
+double lc_acrylic_mobility(const LcAcrylicLayer *l);
+bool lc_acrylic_layer(LcSheet *s, uint32_t cell);
+bool lc_acrylic_add(LcSheet *s, int cell, const LcAcrylicMix *mix, double fraction);
+bool lc_acrylic_water(LcSheet *s, int cell, double volume);
+void lc_acrylic_contact(LcSheet *s, int cell, const LcAcrylicMix *load, double give_fraction,
+                        double space, double pickup);
+void lc_acrylic_totals(const LcSheet *s, LcBalance *b);
+void lc_acrylic_color(const LcSheet *s, int cell, double area, double rgb[3]);
+void lc_acrylic_pixel(const LcSheet *s, int cell, unsigned char rgba[4]);
+void lc_optical_layer(const LcPigment *p, double area, double front[3], double back[3],
+                      double through[3]);
 bool lc_enable_wash(LcSheet *s);
 void lc_load_brush(LcSheet *s, LcBrushLoad load);
 bool lc_water_drop(LcSheet *s, double x, double y, double volume);
